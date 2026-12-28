@@ -1,0 +1,58 @@
+import { useRef, useState } from 'react'
+import { NavLink, Navigate, Outlet, Link } from 'react-router-dom'
+import { BarChart3, Boxes, ClipboardList, Image, LayoutDashboard, LogOut, Menu, Package, PanelLeft, Settings, ShoppingBasket, Store, Tags, Users, X, Ticket, TicketPercent } from 'lucide-react'
+import { toast, useDb, useSession } from '../hooks/useApp'
+import { setSession, store } from '../store'
+import { shopAdminTenant, superUsername } from '../services/mockApi'
+import { hasShopAccess, shopAdminHome, shopModules } from '../constants/shopAccess'
+import { LanguageSwitch, useCatalogText, useTranslation } from '../components/common/Language'
+import { StoreBrand } from '../components/common/StoreBrand'
+
+const superItems = [
+  ['dashboard', 'Dashboard', LayoutDashboard], ['stores', 'Stores', Store], ['shop-admins', 'Shop Admins', Users],
+  ['reports', 'Reports', BarChart3], ['settings', 'Settings', Settings],
+] as const
+const shopIcons = {
+  dashboard: LayoutDashboard, products: Package, categories: Tags, subcategories: Tags, inventory: Boxes, orders: ClipboardList,
+  customers: Users, offers: Ticket, coupons: TicketPercent, banners: Image, reports: BarChart3, settings: Settings,
+} as const
+
+export function AdminLayout({ role }: { role: 'super-admin' | 'shop-admin' }) {
+  const t = useTranslation()
+  const { name } = useCatalogText()
+  const session = useSession(role)
+  const db = useDb()
+  const signOutDestination = useRef<string>(undefined)
+  const [open, setOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
+  const tenant = shopAdminTenant(db, session)
+  const assigned = tenant ?? (role === 'shop-admin' ? db.tenants.find(item => item.id === session?.tenantId) : undefined)
+  const login = assigned ? '/store/' + assigned.slug + '/admin/login' : '/' + role + '/login'
+  if (session?.role !== role || (role === 'shop-admin' ? !tenant : session.id !== superUsername)) {
+    return <Navigate to={signOutDestination.current ?? login} replace/>
+  }
+  const navigation = tenant ? shopModules.filter(module => hasShopAccess(tenant, module.key))
+    .map(({ key, label }) => [key, label, shopIcons[key]] as const) : superItems
+  return <div className={'admin-layout' + (collapsed ? ' admin-collapsed' : '')}>
+    <aside id="admin-sidebar" className={'sidebar ' + (open ? 'sidebar-open' : '')}>
+      <Link to={tenant ? shopAdminHome(tenant) : '/super-admin/dashboard'} className="wordmark" aria-label={tenant ? name(tenant) : t("DailyBasket administration")}>
+        {tenant ? <StoreBrand tenant={tenant} nameClassName="sidebar-label"/> : <><span className="mark"><ShoppingBasket size={20}/></span><span className="sidebar-label">{db.superSettings.name}</span></>}
+      </Link>
+      <p className="sidebar-caption">{role === 'super-admin' ? 'Platform administration' : t('Shop Admin')}</p>
+      <nav aria-label={t("Administration")}>{navigation.map(([path, label, Icon]) =>
+        <NavLink aria-label={t(label)} title={collapsed ? t(label) : undefined} onClick={() => setOpen(false)} key={path} to={'/' + role + '/' + path}><Icon size={18}/><span className="sidebar-label">{t(label)}</span></NavLink>)}</nav>
+      <button className="sidebar-logout" aria-label={t("Sign out")} onClick={() => {
+        signOutDestination.current = login
+        store.dispatch(setSession({ key: role }))
+        toast('Signed out')
+      }}><LogOut size={18}/><span className="sidebar-label">{t("Sign out")}</span></button>
+    </aside>
+    {open && <button className="mobile-overlay" aria-label={t("Close navigation")} onClick={() => setOpen(false)}/>}
+    <div className="admin-body"><header className="admin-top"><button className="icon-btn mobile-toggle" aria-controls="admin-sidebar" aria-expanded={open} aria-label={open ? t("Close navigation") : t("Open navigation")} onClick={() => setOpen(!open)}>{open ? <X/> : <Menu/>}</button>
+      <button className="icon-btn desktop-toggle" aria-controls="admin-sidebar" aria-expanded={!collapsed} aria-label={collapsed ? t("Expand sidebar") : t("Collapse sidebar")} onClick={() => setCollapsed(!collapsed)}><PanelLeft size={19}/></button>
+      <span>{role === 'super-admin' ? 'Super Admin' : t("Shop Admin")}</span>
+      <Link className="btn secondary" to={tenant ? '/store/' + tenant.slug : '/'}>{tenant ? t("View storefront") : 'View stores'}</Link>
+      {role === 'shop-admin' && <LanguageSwitch/>}
+    </header><main className="admin-main"><Outlet context={tenant}/></main></div>
+  </div>
+}

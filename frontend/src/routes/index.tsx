@@ -1,0 +1,143 @@
+import { useTranslation } from '../components/common/Language'
+import { lazy, Suspense, type ComponentType } from 'react'
+import { Link, Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { Empty, PageHead } from '../components/common/ui'
+import { hasShopAccess, shopAdminHome, type ShopModule } from '../constants/shopAccess'
+import { useTenant } from '../hooks/useApp'
+import { AdminLayout } from '../layouts/AdminLayout'
+import { Directory, StoreLayout } from '../layouts/StoreLayout'
+import { AdminLogin, ShopAdminDirectory, ShopAdminLogin } from '../pages/auth/AdminLogin'
+
+const Overview = () => import('../pages/shop-admin/Overview')
+const Stores = () => import('../pages/super-admin/Stores')
+const Products = () => import('../pages/shop-admin/Products')
+const ShopCatalog = () => import('../pages/shop-admin/Catalog')
+const ShopCoupons = () => import('../pages/shop-admin/Coupons')
+const StoreCatalog = () => import('../pages/customer/Catalog')
+const CustomerAuth = () => import('../pages/auth/CustomerAuth')
+const Cart = () => import('../pages/customer/Cart')
+const Account = () => import('../pages/customer/Account')
+const Orders = () => import('../components/common/Orders')
+
+function loadPage<T, P extends object>(loader: () => Promise<T>, pick: (module: T) => ComponentType<P>) {
+  return lazy(async () => ({ default: pick(await loader()) }))
+}
+const AccountAddresses = loadPage(Account, module => module.Addresses)
+const AccountCustomerOrder = loadPage(Account, module => module.CustomerOrder)
+const AccountMyOrders = loadPage(Account, module => module.MyOrders)
+const AccountProfile = loadPage(Account, module => module.Profile)
+const CartCart = loadPage(Cart, module => module.Cart)
+const CartCheckout = loadPage(Cart, module => module.Checkout)
+const CustomerAuthCustomerAuth = loadPage(CustomerAuth, module => module.CustomerAuth)
+const CustomerAuthCustomerGuard = loadPage(CustomerAuth, module => module.CustomerGuard)
+const CustomerRegistrationRedirect = loadPage(CustomerAuth, module => module.CustomerRegistrationRedirect)
+const CustomerLogout = loadPage(CustomerAuth, module => module.CustomerLogout)
+const OrdersAdminOrderDetail = loadPage(Orders, module => module.AdminOrderDetail)
+const OverviewAdminCustomers = loadPage(Overview, module => module.AdminCustomers)
+const OverviewAdminOrders = loadPage(Overview, module => module.AdminOrders)
+const OverviewOverview = loadPage(Overview, module => module.Overview)
+const ProductsAdminProducts = loadPage(Products, module => module.AdminProducts)
+const ProductsProductEditor = loadPage(Products, module => module.ProductEditor)
+const ProductsProductView = loadPage(Products, module => module.ProductView)
+const ShopCatalogCategories = loadPage(ShopCatalog, module => module.Categories)
+const ShopCatalogInventory = loadPage(ShopCatalog, module => module.Inventory)
+const ShopAdminCoupons = loadPage(ShopCoupons, module => module.Coupons)
+const StoreCatalogCategoryListing = loadPage(StoreCatalog, module => module.CategoryListing)
+const StoreCatalogHome = loadPage(StoreCatalog, module => module.Home)
+const StoreCatalogListing = loadPage(StoreCatalog, module => module.Listing)
+const StoreCatalogProductDetails = loadPage(StoreCatalog, module => module.ProductDetails)
+const StoresSettings = loadPage(Stores, module => module.Settings)
+const StoresPlatformOverview = loadPage(Stores, module => module.PlatformOverview)
+const StoresBanners = loadPage(Stores, module => module.Banners)
+const StoresStoreDetails = loadPage(Stores, module => module.StoreDetails)
+const StoresStoreEditor = loadPage(Stores, module => module.StoreEditor)
+const StoresStores = loadPage(Stores, module => module.Stores)
+
+function ShopHome() {
+  const t = useTranslation()
+  const tenant = useTenant()
+  const home = shopAdminHome(tenant)
+  if (home !== '/shop-admin') return <Navigate to={home} replace/>
+  return <PageHead title={t("No tabs assigned")} detail={t("Ask your Super Admin to grant access to the tabs you need.")}/>
+}
+
+function ShopModuleGuard({ module }: { module: ShopModule }) {
+  const t = useTranslation()
+  const tenant = useTenant()
+  if (hasShopAccess(tenant, module)) return <Outlet context={tenant}/>
+  return <><PageHead title={t("Access unavailable")} detail={t("Your Super Admin controls access to this tab.")}/>
+    <Link to={shopAdminHome(tenant)} className="btn secondary">{t("Go to your workspace")}</Link></>
+}
+
+function StoreRecordsRestricted() {
+  const t = useTranslation()
+  return <><PageHead title={t("Access unavailable")} detail="Customer records and order history are available in the assigned Shop Admin workspace."/>
+    <Link to="/super-admin/stores" className="btn secondary">Go to stores</Link></>
+}
+
+export function AppRoutes() {
+  const t = useTranslation()
+  return <Suspense fallback={<div className="loading shell" role="status">{t('Loading…')}</div>}><Routes>
+    <Route index element={<Directory/>}/>
+    <Route path="super-admin/login" element={<AdminLogin/>}/>
+    <Route path="shop-admin/login" element={<ShopAdminDirectory/>}/>
+    <Route path="store/:storeSlug/admin/login" element={<ShopAdminLogin/>}/>
+    <Route path="super-admin" element={<AdminLayout role="super-admin"/>}>
+      <Route index element={<Navigate to="dashboard" replace/>}/>
+      <Route path="dashboard" element={<StoresPlatformOverview/>}/>
+      <Route path="stores" element={<StoresStores/>}/>
+      <Route path="stores/create" element={<StoresStoreEditor/>}/>
+      <Route path="stores/:storeId" element={<StoresStoreDetails/>}/>
+      <Route path="stores/:storeId/edit" element={<StoresStoreEditor/>}/>
+      <Route path="shop-admins" element={<StoresStores admins/>}/>
+      <Route path="customers/*" element={<StoreRecordsRestricted/>}/>
+      <Route path="orders/*" element={<StoreRecordsRestricted/>}/>
+      <Route path="reports" element={<StoresPlatformOverview reports/>}/>
+      <Route path="settings" element={<StoresSettings platform/>}/>
+    </Route>
+    <Route path="shop-admin" element={<AdminLayout role="shop-admin"/>}>
+      <Route index element={<ShopHome/>}/>
+      <Route element={<ShopModuleGuard module="dashboard"/>}><Route path="dashboard" element={<OverviewOverview/>}/></Route>
+      <Route element={<ShopModuleGuard module="products"/>}>
+        <Route path="products" element={<ProductsAdminProducts/>}/>
+        <Route path="products/create" element={<ProductsProductEditor/>}/>
+        <Route path="products/:productId" element={<ProductsProductView/>}/>
+        <Route path="products/:productId/edit" element={<ProductsProductEditor/>}/>
+      </Route>
+      <Route element={<ShopModuleGuard module="categories"/>}><Route path="categories" element={<ShopCatalogCategories/>}/></Route>
+      <Route element={<ShopModuleGuard module="subcategories"/>}><Route path="subcategories" element={<ShopCatalogCategories subcategories/>}/></Route>
+      <Route element={<ShopModuleGuard module="inventory"/>}><Route path="inventory" element={<ShopCatalogInventory/>}/></Route>
+      <Route element={<ShopModuleGuard module="orders"/>}>
+        <Route path="orders" element={<OverviewAdminOrders/>}/>
+        <Route path="orders/:orderId" element={<OrdersAdminOrderDetail/>}/>
+      </Route>
+      <Route element={<ShopModuleGuard module="customers"/>}><Route path="customers" element={<OverviewAdminCustomers/>}/></Route>
+      <Route element={<ShopModuleGuard module="offers"/>}><Route path="offers" element={<ProductsAdminProducts offers/>}/></Route>
+      <Route element={<ShopModuleGuard module="coupons"/>}><Route path="coupons" element={<ShopAdminCoupons/>}/></Route>
+      <Route element={<ShopModuleGuard module="banners"/>}><Route path="banners" element={<StoresBanners/>}/></Route>
+      <Route element={<ShopModuleGuard module="reports"/>}><Route path="reports" element={<OverviewOverview reports/>}/></Route>
+      <Route element={<ShopModuleGuard module="settings"/>}><Route path="settings" element={<StoresSettings/>}/></Route>
+    </Route>
+    <Route path="store/:storeSlug" element={<StoreLayout/>}>
+      <Route index element={<StoreCatalogHome/>}/>
+      <Route path="categories" element={<StoreCatalogCategoryListing/>}/>
+      <Route path="products" element={<StoreCatalogListing/>}/>
+      <Route path="category/:categoryId" element={<StoreCatalogListing/>}/>
+      <Route path="offers" element={<StoreCatalogListing offers/>}/>
+      <Route path="product/:productId" element={<StoreCatalogProductDetails/>}/>
+      <Route path="register" element={<CustomerRegistrationRedirect/>}/>
+      <Route path="login" element={<CustomerAuthCustomerAuth/>}/>
+      <Route path="logout" element={<CustomerLogout/>}/>
+      <Route path="cart" element={<CartCart/>}/>
+      <Route path="checkout" element={<CartCheckout/>}/>
+      <Route element={<CustomerAuthCustomerGuard/>}>
+        <Route path="order-success/:orderId" element={<AccountCustomerOrder success/>}/>
+        <Route path="my-orders" element={<AccountMyOrders/>}/>
+        <Route path="my-orders/:orderId" element={<AccountCustomerOrder/>}/>
+        <Route path="profile" element={<AccountProfile/>}/>
+        <Route path="addresses" element={<AccountAddresses/>}/>
+      </Route>
+    </Route>
+    <Route path="*" element={<main className="shell"><Empty title={t("Page unavailable")}><Link className="btn primary" to="/">{t("Browse stores")}</Link></Empty></main>}/>
+  </Routes></Suspense>
+}

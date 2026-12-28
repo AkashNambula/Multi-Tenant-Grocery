@@ -1,0 +1,326 @@
+import { store, transact } from '../store'
+import type { Address, CartItem, Category, Coupon, Customer, Database, Intent, Order, OrderCoupon, OrderStatus, PasswordCredential, Product, Session, Tenant, Variant } from '../types/domain'
+import { makeId, round } from '../utils/format'
+import { addLine, adjustStock, cartKey, customWeightFloor, deliversTo, isKiloPack, packLabel, resolveLine, sameLine, stockUsed, summarize, validateLine, validStock, weightPack } from './commerce'
+import { addressSchema, amount, mobile, required } from '../validations/forms'
+import { demoPassword, superUsername } from '../constants/demo'
+import { createCredential, matchesPassword } from './credentials'
+import { hasShopAccess } from '../constants/shopAccess'
+import { couponSchema, quoteCoupon } from './coupons'
+
+export { demoCustomer, demoPassword, superUsername } from '../constants/demo'
+export const shopAdminTenant = (db: Database, session?: Session) => db.tenants.find(item =>
+  session?.role === 'shop-admin' && item.id === session.tenantId && item.active && item.adminEnabled !== false &&
+  item.username.toLowerCase() === session.id.toLowerCase() && item.adminRevision === session.accessRevision)
+export async function adminSignIn(db: Database, username: string, password: string, tenantId?: string): Promise<Session | undefined> {
+  if (tenantId === undefined) {
+    if (username.toLowerCase() === superUsername && password === demoPassword) return { role: 'super-admin', id: superUsername }
+    return
+  }
+  const tenant = db.tenants.find(item => item.id === tenantId)
+  const session: Session = { role: 'shop-admin', id: username, tenantId, accessRevision: tenant?.adminRevision }
+  if (tenant && shopAdminTenant(db, session) && await matchesPassword(password, tenant.adminCredential) &&
+    shopAdminTenant(store.getState().db, session)) return session
+}
+export async function customerSignIn(db: Database, tenantId: string, identifier: string, password: string) {
+  const customer = db.customers.find(item => item.tenantId === tenantId && (item.email.toLowerCase() === identifier.toLowerCase() || item.mobile === identifier))
+  if (customer && await matchesPassword(password, customer.credential)) return customer
+}
+
+export const mockApi = {
+  saveCoupon(tenantId: string, values: Omit<Coupon, 'id' | 'tenantId'>, id?: string) {
+    const parsed = couponSchema.safeParse(values)
+    if (!parsed.success) return parsed.error.issues[0].message
+    return transact(db => {
+      const tenant = shopAdminTenant(db, store.getState().sessions['shop-admin'])
+      if (!tenant || tenant.id !== tenantId || !hasShopAccess(tenant, 'coupons')) return 'You do not have access to manage coupons for this store.'
+      const coupons = db.coupons ??= []
+      const index = coupons.findIndex(item => item.tenantId === tenant.id && item.id === id)
+      if (id && index < 0) return 'Coupon unavailable.'
+      if (coupons.some(item => item.tenantId === tenant.id && item.code === parsed.data.code && item.id !== id)) {
+        return 'This coupon code is already in use at this store.'
+      }
+      const coupon = { ...parsed.data, id: id ?? makeId(), tenantId: tenant.id }
+      if (index < 0) coupons.push(coupon)
+      else coupons[index] = coupon
+    })
+  },
+  async saveTenant(tenant: Tenant, password?: string) {
+    let credential: PasswordCredential | undefined
+    try {
+      if (password) credential = await createCredential(password)
+    } catch { return 'Password storage is unavailable. Open this app over HTTPS or localhost.' }
+    return transact(db => {
+      if (db.tenants.some(item => item.id !== tenant.id && item.slug === tenant.slug)) return 'This store slug is already in use.'
+      if (db.tenants.some(item => item.id !== tenant.id && item.username.toLowerCase() === tenant.username.toLowerCase())) return 'This Shop Admin username is already assigned.'
+      const index = db.tenants.findIndex(item => item.id === tenant.id)
+      if (index < 0) {
+        if (!credential) return 'Set a password for the new Shop Admin.'
+        db.tenants.push({ ...tenant, adminCredential: credential })
+      }
+      else {
+        const previous = db.tenants[index]
+        const accessChanged = credential || previous.active !== tenant.active || (previous.adminEnabled !== false) !== (tenant.adminEnabled !== false) ||
+          previous.username.toLowerCase() !== tenant.username.toLowerCase()
+        db.tenants[index] = { ...tenant, adminCredential: credential ?? previous.adminCredential, adminRevision: accessChanged ? makeId() : previous.adminRevision }
+      }
+    })
+  },
+  setStoreActive(tenantId: string, active: boolean) {
+    return transact(db => {
+      const tenant = db.tenants.find(item => item.id === tenantId)
+      if (!tenant) return 'Store unavailable.'
+      if (tenant.active === active) return
+      tenant.active = active
+      tenant.adminRevision = makeId()
+    })
+  },
+  saveProduct(product: Product, original?: Product) {
+    return transact(db => {
+      const grams = product.customWeightMinGrams
+      if (grams != null && (!Number.isInteger(grams) || grams < customWeightFloor || grams > product.max * 1000 || !weightPack(product))) {
+        return 'Custom weight requires a 1 Kg pack and a minimum between 100 g and the maximum purchase weight.'
+      }
+      if (product.variants.some(variant => !validStock(variant, variant.stock))) return 'Enter a valid stock quantity.'
+      const category = db.categories.find(item => item.id === product.categoryId && item.tenantId === product.tenantId && !item.archived)
+      if (!category) return 'Choose a category from this store.'
+      if (product.subcategory && !category.subcategories.includes(product.subcategory)) return 'Choose a subcategory from the selected category.'
+      if (db.products.some(item => item.tenantId === product.tenantId && item.id !== product.id && item.sku.toLowerCase() === product.sku.toLowerCase())) return 'SKU already exists in this store.'
+      const index = db.products.findIndex(item => item.tenantId === product.tenantId && item.id === product.id)
+      if (index < 0) db.products.push({ ...product, createdAt: new Date().toISOString() })
+      else {
+        const existing = db.products[index]
+        if (existing.archived) return 'This product has been archived.'
+        const variants: Variant[] = []
+        for (const variant of product.variants) {
+          const previous = existing.variants.find(item => item.id === variant.id)
+          const opened = original?.variants.find(item => item.id === variant.id)
+          if (!previous || !opened) { variants.push(variant); continue }
+          if (previous.archived && !opened.archived) return 'A pack was archived. Reopen the product before editing it.'
+          if (isKiloPack(previous) && !isKiloPack(variant) && (!Number.isInteger(previous.stock) || db.orders.some(order =>
+            order.tenantId === product.tenantId && order.status !== 'Cancelled' && order.status !== 'Delivered' &&
+            order.items.some(line => line.productId === product.id && line.variantId === variant.id && line.weightGrams !== undefined)))) {
+            return 'Keep the 1 Kg pack size while it has loose stock or open weight orders. Add a separate pack instead.'
+          }
+          if (variant.stock === opened.stock) { variants.push({ ...variant, stock: previous.stock }); continue }
+          if (previous.stock !== opened.stock) return 'Stock changed while you were editing. Reopen the product before adjusting stock.'
+          db.stock.unshift(stockEvent(product, variant, previous.stock, variant.stock, 'Product edited'))
+          variants.push(variant)
+        }
+        const removed = existing.variants.filter(item => !product.variants.some(variant => variant.id === item.id))
+        db.products[index] = { ...product, createdAt: existing.createdAt, variants: [...variants, ...removed.map(item => ({ ...item, archived: true }))] }
+      }
+    })
+  },
+  setProductActive(tenantId: string, productId: string, active: boolean) {
+    return transact(db => {
+      const product = db.products.find(item => item.id === productId && item.tenantId === tenantId && !item.archived)
+      if (!product) return 'Product unavailable.'
+      product.active = active
+    })
+  },
+  updateOfferPrice(tenantId: string, productId: string, variantId: string, price: number) {
+    return transact(db => {
+      const found = resolveLine(db, tenantId, { productId, variantId, quantity: 1 })
+      if (!found || found.product.archived || found.variant.archived) return 'This pack is unavailable.'
+      if (!amount.safeParse(price).success || price > found.variant.mrp) return 'Enter a selling price between zero and MRP.'
+      found.variant.price = price
+    })
+  },
+  saveStoreSettings(tenantId: string, settings: Partial<Pick<Tenant, 'name' | 'nameTe' | 'mobile' | 'email' | 'whatsapp' | 'address' | 'logo' | 'banner' | 'delivery' | 'minimum' | 'freeAbove' | 'hours' | 'available' | 'deliveryAreas'>>) {
+    return transact(db => {
+      const tenant = db.tenants.find(item => item.id === tenantId && item.active)
+      if (!tenant) return 'Store unavailable.'
+      Object.assign(tenant, settings)
+    })
+  },
+  archiveProduct(product: Product) {
+    return transact(db => {
+      const item = db.products.find(item => item.tenantId === product.tenantId && item.id === product.id)
+      if (!item) return 'Product unavailable.'
+      item.archived = true
+      item.active = false
+    })
+  },
+  saveCategory(category: Category) {
+    return transact(db => {
+      if (db.categories.some(item => item.tenantId === category.tenantId && item.id !== category.id && item.name.toLowerCase() === category.name.toLowerCase())) return 'This category name already exists.'
+      const index = db.categories.findIndex(item => item.tenantId === category.tenantId && item.id === category.id)
+      if (index < 0) db.categories.push(category)
+      else {
+        const previous = db.categories[index]
+        db.categories[index] = category
+        for (const product of db.products) {
+          if (product.tenantId === category.tenantId && product.categoryId === category.id && product.subcategory && !category.subcategories.includes(product.subcategory)) {
+            const oldIndex = previous.subcategories.indexOf(product.subcategory)
+            product.subcategory = previous.subcategories.length === category.subcategories.length ? category.subcategories[oldIndex] ?? '' : ''
+          }
+        }
+      }
+    })
+  },
+  archiveCategory(category: Category) {
+    return transact(db => {
+      const item = db.categories.find(item => item.tenantId === category.tenantId && item.id === category.id)
+      if (!item) return 'Category unavailable.'
+      item.archived = true
+      item.active = false
+    })
+  },
+  updateStock(tenantId: string, productId: string, variantId: string, stock: number, reason: string) {
+    return transact(db => {
+      const found = resolveLine(db, tenantId, { productId, variantId, quantity: 1 })
+      if (!found || found.product.archived || found.variant.archived || !validStock(found.variant, stock)) return 'Enter a valid stock quantity.'
+      if (!reason.trim()) return 'Enter a reason for the adjustment.'
+      if (found.variant.stock === stock) return
+      db.stock.unshift(stockEvent(found.product, found.variant, found.variant.stock, stock, reason.trim()))
+      found.variant.stock = stock
+    })
+  },
+  async authenticate(tenantId: string, customer: Customer, password?: string) {
+    let credential: PasswordCredential | undefined
+    try {
+      if (password !== undefined) credential = await createCredential(password)
+    } catch { return { error: 'Password storage is unavailable. Open this app over HTTPS or localhost.' } }
+    let cartProblem = ''
+    const error = transact(db => {
+      if (!db.tenants.some(item => item.id === tenantId && item.active)) return 'Store unavailable.'
+      if (credential) {
+        if (db.customers.some(item => item.tenantId === tenantId && (item.mobile === customer.mobile || (customer.email && item.email.toLowerCase() === customer.email.toLowerCase())))) return 'An account with those details already exists at this store.'
+        db.customers.push({ ...customer, credential })
+      } else if (!db.customers.some(item => item.id === customer.id && item.tenantId === tenantId &&
+        item.credential?.hash === customer.credential?.hash)) {
+        return 'Account details changed. Sign in again.'
+      }
+      const pending = db.intents[tenantId]
+      if (pending) {
+        cartProblem = addLine(db, customer.id, pending)
+        delete db.intents[tenantId]
+      }
+      const guestKey = cartKey(tenantId)
+      const guestCart = db.carts[guestKey]
+      if (guestCart?.length) {
+        const customerKey = cartKey(tenantId, customer.id)
+        const existing = db.carts[customerKey] ?? []
+        db.carts[customerKey] = [...guestCart, ...existing.filter(line => !guestCart.some(item => sameLine(item, line)))]
+        delete db.carts[guestKey]
+      }
+    })
+    return { error, cartProblem }
+  },
+  addToCart(customerId: string | undefined, intent: Intent) {
+    return transact(db => addLine(db, customerId, intent))
+  },
+  updateCart(tenantId: string, customerId: string | undefined, original: CartItem, next?: Intent) {
+    return transact(db => {
+      if (next && next.tenantId !== tenantId) return 'Choose a pack from this store.'
+      const key = cartKey(tenantId, customerId)
+      db.carts[key] = (db.carts[key] ?? []).filter(item => !sameLine(item, original))
+      if (next) return addLine(db, customerId, next)
+    })
+  },
+  reorder(tenantId: string, customerId: string, orderId: string) {
+    return transact(db => {
+      const order = db.orders.find(item => item.id === orderId && item.tenantId === tenantId && item.customerId === customerId)
+      if (!order) return 'Order unavailable.'
+      for (const line of order.items) {
+        const problem = addLine(db, customerId, { ...line, tenantId, destination: 'cart' })
+        if (problem) return line.name + ': ' + problem
+      }
+    })
+  },
+  saveCustomer(customer: Customer) {
+    return transact(db => {
+      if (db.customers.some(item => item.tenantId === customer.tenantId && item.id !== customer.id && (item.mobile === customer.mobile || (customer.email && item.email.toLowerCase() === customer.email.toLowerCase())))) return 'These contact details are already in use.'
+      const index = db.customers.findIndex(item => item.id === customer.id && item.tenantId === customer.tenantId)
+      if (index < 0) return 'Customer account unavailable.'
+      db.customers[index] = { ...customer, credential: db.customers[index].credential }
+    })
+  },
+  async changeCustomerPassword(customer: Customer, current: string, next: string) {
+    if (!await matchesPassword(current, customer.credential)) return 'Current password is incorrect.'
+    let credential: PasswordCredential
+    try {
+      credential = await createCredential(next)
+    } catch { return 'Password storage is unavailable. Open this app over HTTPS or localhost.' }
+    return transact(db => {
+      const record = db.customers.find(item => item.id === customer.id && item.tenantId === customer.tenantId)
+      if (!record || record.credential?.hash !== customer.credential?.hash) return 'Account details changed. Reopen your profile and try again.'
+      record.credential = credential
+    })
+  },
+  placeOrder(tenantId: string, customerId: string, details: {
+    name: string; mobile: string; address: Address; instructions: string; notes: string; saveAddress: boolean
+    coupon?: Pick<OrderCoupon, 'code' | 'amount'>
+  }) {
+    const id = 'DB-' + makeId().toUpperCase()
+    const session = store.getState().sessions['customer:' + tenantId]
+    if (session?.role !== 'customer' || session.id !== customerId) return { id, error: 'Sign in to place an order.' }
+    if (!required.safeParse(details.name).success || !mobile.safeParse(details.mobile).success || !addressSchema.safeParse(details.address).success) {
+      return { id, error: 'Check your customer and delivery details.' }
+    }
+    const error = transact(db => {
+      const tenant = db.tenants.find(item => item.id === tenantId && item.active && item.available)
+      const customer = db.customers.find(item => item.id === customerId && item.tenantId === tenantId)
+      if (!tenant || !customer) return 'This store or customer account is unavailable.'
+      if (!deliversTo(tenant, details.address.area)) return 'This store does not deliver to the selected area.'
+      const key = cartKey(tenantId, customerId)
+      const cart = db.carts[key] ?? []
+      if (!cart.length) return 'Your cart is empty.'
+      for (const line of cart) {
+        const problem = validateLine(db, tenantId, line, cart)
+        if (problem) return problem
+      }
+      const { items, subtotal, discount, delivery, total, merchandise } = summarize(db, tenant, cart)
+      if (merchandise < tenant.minimum) return 'Your basket is below the minimum order amount.'
+      let coupon: OrderCoupon | undefined
+      if (details.coupon) {
+        const quote = quoteCoupon(db, tenant, details.coupon.code, merchandise)
+        if ('error' in quote) return quote.error
+        if (quote.coupon.amount !== details.coupon.amount) return 'The coupon discount changed. Review the order summary and try again.'
+        coupon = quote.coupon
+      }
+      const order: Order = {
+        id, tenantId, customerId, name: details.name, mobile: details.mobile, address: details.address,
+        instructions: details.instructions, notes: details.notes, items, subtotal, discount, delivery,
+        coupon, total: round(total - (coupon?.amount ?? 0)),
+        status: 'Pending', payment: 'Cash on Delivery', date: new Date().toISOString(),
+      }
+      for (const line of cart) {
+        const found = resolveLine(db, tenantId, line)!
+        const remaining = adjustStock(found.variant.stock, -stockUsed(line))
+        db.stock.unshift(stockEvent(found.product, found.variant, found.variant.stock, remaining, 'Order ' + id))
+        found.variant.stock = remaining
+      }
+      if (details.saveAddress && !customer.addresses.some(item => item.id === details.address.id)) customer.addresses.push(details.address)
+      db.orders.unshift(order)
+      db.carts[key] = []
+    })
+    return { id, error }
+  },
+  updateOrder(tenantId: string, orderId: string, status: OrderStatus) {
+    return transact(db => {
+      const order = db.orders.find(item => item.tenantId === tenantId && item.id === orderId)
+      if (!order) return 'This order is unavailable.'
+      if (order.status === status) return
+      if (order.status === 'Cancelled' || order.status === 'Delivered') return 'This order is already closed.'
+      if (status === 'Cancelled') {
+        for (const line of order.items) {
+          const found = resolveLine(db, tenantId, line)
+          if (!found) continue
+          const updated = adjustStock(found.variant.stock, stockUsed(line))
+          db.stock.unshift(stockEvent(found.product, found.variant, found.variant.stock, updated, 'Cancelled order ' + order.id))
+          found.variant.stock = updated
+        }
+      }
+      order.status = status
+    })
+  },
+  saveSuperSettings(settings: { name: string; email: string }) {
+    return transact(db => { db.superSettings = settings })
+  },
+}
+
+function stockEvent(product: Product, variant: Variant, from: number, to: number, reason: string) {
+  return { id: makeId(), tenantId: product.tenantId, product: product.name, pack: packLabel(variant), from, to, reason, date: new Date().toISOString() }
+}

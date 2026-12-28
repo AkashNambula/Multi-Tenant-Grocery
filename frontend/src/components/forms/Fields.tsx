@@ -1,0 +1,115 @@
+import { useId, useState, type ReactNode } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
+import { useForm, type FieldValues, type Path, type UseFormRegister } from 'react-hook-form'
+import { z } from 'zod'
+import { Problem } from '../common/ui'
+import { StoredImage } from '../common/StoredImage'
+import { useTranslation } from '../common/Language'
+import { saveImage } from '../../services/images'
+
+export type FieldSpec = {
+  name: string; label: string; type?: 'number' | 'email' | 'password' | 'tel' | 'textarea' | 'select' | 'checkbox'
+  options?: { value: string; label: string }[]; wide?: boolean; placeholder?: string; autoComplete?: string; disabled?: boolean
+}
+export const options = (values: readonly string[]) => values.map(value => ({ value, label: value }))
+
+export function Field<T extends FieldValues>({ spec, register, error, onChange }: { spec: FieldSpec; register: UseFormRegister<T>; error?: string; onChange?: (value: string) => void }) {
+  const t = useTranslation()
+  const { name, label, type, wide, placeholder, autoComplete, disabled } = spec
+  const id = useId()
+  const [visible, setVisible] = useState(false)
+  const binding = register(name as Path<T>, { valueAsNumber: type === 'number', onChange: event => onChange?.(event.target.value) })
+  const common = { ...binding, id, placeholder: placeholder && t(placeholder), autoComplete, disabled, 'aria-labelledby': id + '-label', 'aria-invalid': !!error, 'aria-describedby': error ? id + '-error' : undefined }
+  if (type === 'password') return <div className={'field' + (wide ? ' wide' : '')}>
+    <label id={id + '-label'} htmlFor={id}>{t(label)}</label>
+    <div className="password-field">
+      <input {...common} type={visible ? 'text' : 'password'}/>
+      <button type="button" className="icon-btn password-toggle" disabled={disabled} aria-controls={id}
+        aria-label={t(visible ? 'Hide {field}' : 'Show {field}', { field: t(label).toLocaleLowerCase() })} onClick={() => setVisible(!visible)}>
+        {visible ? <EyeOff size={19} aria-hidden="true"/> : <Eye size={19} aria-hidden="true"/>}
+      </button>
+    </div>
+    {error && <small className="field-error" id={id + '-error'}>{t(error)}</small>}
+  </div>
+  return <label className={'field ' + (wide ? 'wide ' : '') + (type === 'checkbox' ? 'check-field' : '')} htmlFor={id}>
+    {type !== 'checkbox' && <span id={id + '-label'}>{t(label)}</span>}
+    {type === 'textarea' ? <textarea {...common} rows={3}/> : type === 'select' ? <select {...common}>{spec.options?.map(option => <option key={option.value} value={option.value}>{t(option.label)}</option>)}</select> :
+      <input {...common} type={type ?? 'text'} step={type === 'number' ? 'any' : undefined}/>}
+    {type === 'checkbox' && <span id={id + '-label'}>{t(label)}</span>}
+    {error && <small className="field-error" id={id + '-error'}>{t(error)}</small>}
+  </label>
+}
+
+export function DataForm<S extends z.ZodType>({ schema, initial, fields, submit, label, children, onFieldChange, beforeValidate }: {
+  schema: S; initial: Record<string, string | number | boolean>; fields: FieldSpec[]
+  submit: (value: z.output<S>) => string | void | Promise<string | void>; label: string; children?: ReactNode
+  onFieldChange?: (name: string, value: string, setValue: (name: string, value: string) => void) => void
+  beforeValidate?: (values: Record<string, string | number | boolean>) => void
+}) {
+  const t = useTranslation()
+  const form = useForm<Record<string, string | number | boolean>>({ defaultValues: initial })
+  const [problem, setProblem] = useState('')
+  const onSubmit = form.handleSubmit(async value => {
+    form.clearErrors()
+    setProblem('')
+    const result = schema.safeParse(value)
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const field = issue.path[0]
+        if (typeof field === 'string') form.setError(field, { message: issue.message }, { shouldFocus: true })
+        else setProblem(issue.message)
+      }
+      return
+    }
+    setProblem((await submit(result.data)) || '')
+  })
+  return <form className="form-grid" onSubmit={event => {
+    if (beforeValidate) {
+      event.preventDefault()
+      beforeValidate(form.getValues())
+      return
+    }
+    if (event.currentTarget.querySelector('[aria-busy="true"]')) {
+      event.preventDefault()
+      setProblem('Wait for the image upload to finish before saving.')
+      return
+    }
+    void onSubmit(event)
+  }} noValidate>
+    {fields.map(spec => <Field key={spec.name} spec={spec} register={form.register} error={form.formState.errors[spec.name]?.message} onChange={value => onFieldChange?.(spec.name, value, form.setValue)}/>)}
+    {children}
+    <div className="wide"><Problem>{problem}</Problem><button className="btn primary" disabled={form.formState.isSubmitting} type="submit">{t(form.formState.isSubmitting ? 'Saving…' : label)}</button></div>
+  </form>
+}
+
+export function ImageField({ value, change, label }: { value: string; change: (image: string) => void; label: string }) {
+  return <ImagePicker values={value ? [value] : []} change={images => change(images[0] ?? '')} label={label}/>
+}
+
+export function ImagePicker({ values, change, label, multiple = false }: { values: string[]; change: (images: string[]) => void; label: string; multiple?: boolean }) {
+  const [problem, setProblem] = useState('')
+  const t = useTranslation()
+  const [loading, setLoading] = useState(false)
+  return <div className="wide image-field" aria-busy={loading}><label className="field"><span>{t(label)}</span><input type="file" multiple={multiple} disabled={loading} accept="image/png,image/jpeg,image/webp,image/gif" onChange={async event => {
+    const files = Array.from(event.currentTarget.files ?? [])
+    event.currentTarget.value = ''
+    setProblem('')
+    if (!files.length) return
+    if (files.some(file => !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type) || file.size > 2_000_000)) {
+      setProblem('Choose PNG, JPEG, WebP or GIF images up to 2 MB each.')
+      return
+    }
+    if (multiple && files.length + values.length > 8) { setProblem('Choose up to eight product images.'); return }
+    setLoading(true)
+    try {
+      const images = await Promise.all(files.map(saveImage))
+      change(multiple ? [...values, ...images] : images)
+    } catch {
+      setProblem('The images could not be saved in this browser.')
+    } finally {
+      setLoading(false)
+    }
+  }}/></label>{loading && <p role="status">{t('Saving images…')}</p>}
+    <div className="row">{values.map((value, index) => <div className="image-preview" key={value}><StoredImage reference={value} alt={t('Upload preview')}/>
+      <button type="button" className="link-btn" disabled={loading} aria-label={t('Remove image {number}', { number: index + 1 })} onClick={() => change(values.filter(item => item !== value))} >{t('Remove')}</button></div>)}</div><Problem>{problem}</Problem></div>
+}
