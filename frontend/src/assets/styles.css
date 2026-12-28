@@ -276,7 +276,10 @@ tbody tr:hover { background: #fafcf9; }
 .blue { background: #e6f0f6; color: #426987; }
 .peach { background: #f8ebe3; color: #96613e; }
 .product-grid { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 13px; }
-.product-card { display: flex; flex-direction: column; min-width: 0; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.product-card { position: relative; display: flex; flex-direction: column; min-width: 0; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.wishlist-button { flex-shrink: 0; width: 40px; height: 40px; background: white; border: 1px solid var(--line); color: var(--green-dark); border-radius: 50%; }
+.wishlist-button[aria-pressed=true] { color: #ab3250; background: #fff1f4; }
+.card-wishlist { position: absolute; top: 8px; right: 8px; z-index: 1; }
 .product-media { position: relative; display: block; }
 .product-media .badge { position: absolute; top: 8px; left: 8px; }
 .product-image { display: grid; place-items: center; min-height: 106px; aspect-ratio: 1.55; background: #edf4ec; color: #6a9478; overflow: hidden; }

@@ -48,6 +48,7 @@ const StoreCatalogCategoryListing = loadPage(StoreCatalog, module => module.Cate
 const StoreCatalogHome = loadPage(StoreCatalog, module => module.Home)
 const StoreCatalogListing = loadPage(StoreCatalog, module => module.Listing)
 const StoreCatalogProductDetails = loadPage(StoreCatalog, module => module.ProductDetails)
+const StoreWishlist = loadPage(StoreCatalog, module => module.Wishlist)
 const StoresSettings = loadPage(Stores, module => module.Settings)
 const StoresPlatformOverview = loadPage(Stores, module => module.PlatformOverview)
 const StoresBanners = loadPage(Stores, module => module.Banners)
@@ -137,6 +138,7 @@ export function AppRoutes() {
       <Route path="category/:categoryId" element={<StoreCatalogListing/>}/>
       <Route path="offers" element={<StoreCatalogListing offers/>}/>
       <Route path="product/:productId" element={<StoreCatalogProductDetails/>}/>
+      <Route path="wishlist" element={<StoreWishlist/>}/>
       <Route path="register" element={<CustomerRegistrationRedirect/>}/>
       <Route path="login" element={<CustomerAuthCustomerAuth/>}/>
       <Route path="logout" element={<CustomerLogout/>}/>

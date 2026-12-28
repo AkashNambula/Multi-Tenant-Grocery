@@ -30,6 +30,17 @@ export async function customerSignIn(db: Database, tenantId: string, identifier:
 }
 
 export const mockApi = {
+  toggleWishlist(tenantId: string, productId: string) {
+    return transact(db => {
+      if (!db.tenants.some(item => item.id === tenantId && item.active) ||
+        !db.products.some(item => item.tenantId === tenantId && item.id === productId && !item.archived)) return 'Product unavailable'
+      const session = store.getState().sessions['customer:' + tenantId]
+      const key = cartKey(tenantId, session?.id)
+      const lists = db.wishlists ??= {}
+      const items = lists[key] ?? []
+      lists[key] = items.includes(productId) ? items.filter(id => id !== productId) : [...items, productId]
+    })
+  },
   saveProductReview(tenantId: string, orderId: string, productId: string, values: ReviewInput) {
     const parsed = reviewSchema.safeParse(values)
     if (!parsed.success) return parsed.error.issues[0].message
@@ -228,6 +239,12 @@ export const mockApi = {
       }
       const pending = db.intents[tenantId]
       const guestKey = cartKey(tenantId)
+      const lists = db.wishlists
+      if (lists?.[guestKey]?.length) {
+        const customerKey = cartKey(tenantId, customer.id)
+        lists[customerKey] = [...new Set([...(lists[customerKey] ?? []), ...lists[guestKey]])]
+        delete lists[guestKey]
+      }
       const guestCart = db.carts[guestKey]
       if (guestCart?.length) {
         const customerKey = cartKey(tenantId, customer.id)

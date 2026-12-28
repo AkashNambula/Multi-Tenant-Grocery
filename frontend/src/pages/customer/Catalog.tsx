@@ -6,6 +6,7 @@ import { Badge, Empty, PageHead, Pager } from '../../components/common/ui'
 import { StoredImage } from '../../components/common/StoredImage'
 import { PackPrice, ProductCard, ProductImage } from '../../components/storefront/ProductCard'
 import { StoreHero } from '../../components/storefront/StoreHero'
+import { useWishlist, WishlistButton } from '../../components/storefront/WishlistButton'
 import { ProductReviews, RatingStars } from '../../components/storefront/ProductReviews'
 import { useShopping } from '../../features/cart/useShopping'
 import { useTenantSite } from '../../context/TenantSite'
@@ -132,6 +133,17 @@ function ProductListing({ categoryId, offers }: { categoryId?: string; offers: b
   </>
 }
 
+export function Wishlist() {
+  const t = useTranslation()
+  const { products, base } = useCatalog()
+  const saved = useWishlist()
+  const items = products.filter(product => saved.includes(product.id) && availableVariants(product).length)
+  return <><PageHead title={t('Wishlist')}/>
+    {items.length ? <div className="product-grid">{items.map(product => <ProductCard key={product.id} product={product}/>)}</div> :
+      <Empty title={t('Your wishlist is empty')}><Link className="btn primary" to={base + '/products'}>{t('Browse groceries')}</Link></Empty>}
+  </>
+}
+
 export function ProductDetails() {
   const t = useTranslation()
   const { products, base } = useCatalog()
@@ -175,7 +187,7 @@ function ProductPanel({ product, related, pack }: { product: Product; related: P
   return <><Link className="text-link breadcrumb" to={base + '/products'}>{t("All groceries")}</Link><section className="product-detail panel">
     <div><ProductImage product={product} reference={images[image] ?? images[0]} className="detail-media"/>
       {images.length > 1 && <div className="row gallery">{images.map((reference, index) => <button type="button" key={reference} aria-label={t('Show product image {number}', { number: index + 1 })} aria-pressed={image === index} className="btn secondary" onClick={() => setImage(index)}><StoredImage reference={reference} alt=""/></button>)}</div>}
-    </div><div><p className="muted">{t(product.brand)}</p><h1>{name(product)}</h1>
+    </div><div><p className="muted">{t(product.brand)}</p><div className="between"><h1>{name(product)}</h1><WishlistButton product={product}/></div>
       {reviews.length > 0 && <a className="text-link product-rating-link" href="#product-reviews">
         <RatingStars rating={Number(average.toFixed(1))}/>
         <span>{average.toFixed(1)} · {t(reviews.length === 1 ? '1 review' : '{count} reviews', { count: reviews.length })}</span>

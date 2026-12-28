@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, Outlet, useMatch, useNavigate } from 'react-router-dom'
-import { MapPin, Search, ShoppingBag, ShoppingBasket, Store, UserRound } from 'lucide-react'
+import { Heart, MapPin, Search, ShoppingBag, ShoppingBasket, Store, UserRound } from 'lucide-react'
 import { Dialog, Empty } from '../components/common/ui'
 import { StoredImage } from '../components/common/StoredImage'
 import { StoreBrand } from '../components/common/StoreBrand'
@@ -54,6 +54,7 @@ export function StoreLayout() {
       <form className="search-box" onSubmit={event => { event.preventDefault(); navigate(base + '/products' + (search.trim() ? '?q=' + encodeURIComponent(search.trim()) : '')) }}>
         <Search size={19}/><input aria-label={t("Search store products")} value={search} onChange={event => setSearch(event.target.value)} placeholder={t("Search groceries, brands and essentials")}/><button type="submit">{t("Search")}</button></form>
       <div className="header-actions"><Link to={base + (session ? '/profile' : '/login')} className="header-action" aria-label={session ? t("Account") : t("Sign in")}><UserRound size={20}/><span>{session ? t("Account") : t("Sign in")}</span></Link>
+        <Link to={base + '/wishlist'} className="header-action" aria-label={t('Wishlist')}><Heart size={20} aria-hidden="true"/><span>{t('Wishlist')}</span></Link>
         <Link to={base + '/cart'} className="header-action cart-link"><ShoppingBag size={19}/><span>{t("Cart")}</span><strong>{count}</strong></Link></div>
     </div></header>
     <nav className="store-nav"><div className="shell"><Link to={base + '/categories'}>{t("All categories")}</Link>

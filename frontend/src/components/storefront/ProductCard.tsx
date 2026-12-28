@@ -5,6 +5,7 @@ import { Package, Plus } from 'lucide-react'
 import { Badge, Dialog, Problem } from '../common/ui'
 import { StoredImage } from '../common/StoredImage'
 import { useShopping } from '../../features/cart/useShopping'
+import { WishlistButton } from './WishlistButton'
 import { useTenant } from '../../hooks/useApp'
 import { adjustStock, availableVariants, packLabel, percentage, productImages, stockUsed } from '../../services/commerce'
 import type { Product, Variant } from '../../types/domain'
@@ -34,6 +35,7 @@ export function ProductCard({ product, variant: shownVariant, packs = availableV
   const remaining = Math.max(0, Math.floor(adjustStock(Math.min(variant.stock, product.max), -used)))
   const productName = name(product)
   return <article className="product-card">
+    <WishlistButton product={product} className="card-wishlist"/>
     <Link className="product-media" to={base + '/product/' + product.id + '?pack=' + encodeURIComponent(variant.id)} aria-label={t('View {name}', { name: name(product) })}><ProductImage product={product}/>
     {discount > 0 && <Badge>{t('{percent}% off', { percent: discount })}</Badge>}</Link>
     <div className="product-content"><p className="product-brand">{t(product.brand)}</p><Link className="product-name" to={base + '/product/' + product.id + '?pack=' + encodeURIComponent(variant.id)}>{name(product)}</Link>

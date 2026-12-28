@@ -49,4 +49,5 @@ export type Database = {
   superSettings: { name: string; email: string }
   coupons?: Coupon[]
   reviews?: ProductReview[]
+  wishlists?: Record<string, string[]>
 }
