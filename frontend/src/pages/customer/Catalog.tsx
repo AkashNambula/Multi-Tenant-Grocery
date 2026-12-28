@@ -11,12 +11,13 @@ import { ProductReviews, RatingStars } from '../../components/storefront/Product
 import { useShopping } from '../../features/cart/useShopping'
 import { useTenantSite } from '../../context/TenantSite'
 import { useDb, useTenant } from '../../hooks/useApp'
+import { getDemoReview } from '../../mocks/seed'
 import { availableVariants, customWeightFloor, packLabel, percentage, productImages, sellable, stockUsed, weightPack, weightPrice } from '../../services/commerce'
 import { money } from '../../utils/format'
 import type { Category, Product } from '../../types/domain'
 
 const categoryIcons = [Wheat, Droplet, Milk, Cookie, Bean, Coffee, Package, SprayCan]
-const tones = ['sage', 'cream', 'blue', 'peach']
+const tones = ['cement', 'cream', 'oat', 'peach']
 function useCatalog() {
   const db = useDb()
   const tenant = useTenant()
@@ -205,5 +206,5 @@ function ProductPanel({ product, related, pack }: { product: Product; related: P
       {available && !twoKilos && weight === undefined && <label className="field quantity-field"><span>{t("Quantity")}</span><input type="number" min={product.min} max={max} value={quantity} onChange={event => setQuantity(event.target.valueAsNumber || product.min)}/></label>}
       <div className="row"><button className="btn secondary" disabled={!tenant.available || !valid} onClick={() => buy('shop')}>{t("Add to cart")}</button>
       <button className="btn primary" disabled={!tenant.available || !valid} onClick={() => buy('checkout')}>{t("Buy now")}</button></div>
-    </div></section><ProductReviews reviews={reviews}/><Shelf title={t("Related products")} href={base + '/category/' + product.categoryId} products={related}/></>
+    </div></section><ProductReviews reviews={reviews} sample={getDemoReview(product)}/><Shelf title={t("Related products")} href={base + '/category/' + product.categoryId} products={related}/></>
 }

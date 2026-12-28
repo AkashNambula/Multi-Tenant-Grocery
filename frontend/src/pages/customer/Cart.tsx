@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import { Empty, PageHead, Problem } from '../../components/common/ui'
-import { DataForm, options } from '../../components/forms/Fields'
+import { DataForm, options, type FieldSpec } from '../../components/forms/Fields'
 import { hasShopAccess } from '../../constants/shopAccess'
 import type { CheckoutDraft } from '../../features/cart/checkoutState'
 import { useTenantSite } from '../../context/TenantSite'
@@ -13,6 +13,8 @@ import { addressLabel, availableVariants, cartKey, lineKey, packLabel, resolveLi
 import { loadDeliveryArea } from '../../services/persistence'
 import { mockApi } from '../../services/mockApi'
 import { quoteCoupon } from '../../services/coupons'
+import { orderWhatsAppMessage, whatsAppChatUrl } from '../../services/orderWhatsApp'
+import { store } from '../../store'
 import type { CartItem, Intent, OrderCoupon } from '../../types/domain'
 import { makeId, money, round } from '../../utils/format'
 import { addressFields, addressSchema, blankAddress, mobile, required } from '../../validations/forms'
@@ -51,7 +53,7 @@ export function Cart() {
   const edit = (original: CartItem, next?: CartItem) => {
     const replacement: Intent | undefined = next ? { ...next, tenantId: tenant.id, destination: 'cart' } : undefined
     const error = mockApi.updateCart(tenant.id, customer?.id, original, replacement)
-    if (error) toast(error)
+    if (error) toast(error, 'error')
   }
   return <><PageHead title={t("Shopping cart")} detail={name(tenant)}><Link className="btn secondary" to={base + '/products'}>{t("Continue shopping")}</Link></PageHead>
     <div className="order-grid"><section className="panel cart-items"><h2>{t("Items in your cart")}</h2>{cart.map(line => {
@@ -81,7 +83,7 @@ export function Cart() {
 
 const checkoutSchema = addressSchema.extend({
   name: required, mobile, instructions: z.string().trim(), notes: z.string().trim(),
-  payment: z.literal('Cash on Delivery'), saveAddress: z.boolean(),
+  payment: z.literal('Cash on Delivery'), saveAddress: z.boolean(), sendWhatsApp: z.boolean().optional(),
 })
 export function Checkout() {
   const t = useTranslation()
@@ -105,12 +107,13 @@ export function Checkout() {
   const applied = canApplyCoupon && appliedCode ? quoteCoupon(db, tenant, appliedCode, totals.merchandise) : undefined
   const coupon = applied && 'coupon' in applied ? applied.coupon : undefined
   const appliedError = applied && 'error' in applied ? applied.error : ''
+  const whatsappField: FieldSpec = { name: 'sendWhatsApp', label: 'Send order via WhatsApp too', type: 'checkbox', wide: true }
   return <><PageHead title={t("Checkout")} detail={name(tenant)}/><div className="order-grid">
     <section className="panel"><h2>{t("Delivery details")}</h2>
       {addresses.length > 0 && <label className="field saved-picker"><span>{t("Saved address")}</span><select value={addressId} onChange={event => setAddressId(event.target.value)}><option value="">{t("Enter an address")}</option>{addresses.map(item => <option key={item.id} value={item.id}>{addressLabel(item)}</option>)}</select></label>}
       {checkoutProblem ? <><Problem>{checkoutProblem}</Problem><Link className="btn secondary" to={base + '/cart'}>{t("Return to cart")}</Link></> :
       <DataForm key={addressId} schema={checkoutSchema} initial={{
-        ...(address ?? { ...blankAddress, area: loadDeliveryArea(tenant.id) }), instructions: '', notes: '', payment: 'Cash on Delivery', saveAddress: false,
+        ...(address ?? { ...blankAddress, area: loadDeliveryArea(tenant.id) }), instructions: '', notes: '', payment: 'Cash on Delivery', saveAddress: false, sendWhatsApp: false,
         ...savedFields, name: savedFields?.name || customer?.name || '', mobile: savedFields?.mobile || customer?.mobile || '',
       }} beforeValidate={customer ? undefined : fields => {
         navigate(base + '/login?mode=register', { state: { returnTo: base + '/checkout', checkoutDraft: { fields, appliedCode } } })
@@ -120,15 +123,21 @@ export function Checkout() {
         { name: 'notes', label: 'Order notes (optional)', type: 'textarea', wide: true },
         { name: 'payment', label: 'Payment method', type: 'select', options: options(['Cash on Delivery']) },
         { name: 'saveAddress', label: 'Save this address', type: 'checkbox' },
+        ...(whatsAppChatUrl(tenant.whatsapp) ? [whatsappField] : []),
       ]} label={t("Place order")} submit={values => {
         if (!customer || placing.current) return
         if (appliedError) return 'Remove the unavailable coupon or apply a valid code before placing your order.'
         placing.current = true
-        const { name, mobile: phone, instructions, notes, saveAddress, payment: _payment, ...addressValues } = values
+        const { name: customerName, mobile: phone, instructions, notes, saveAddress, sendWhatsApp, payment: _payment, ...addressValues } = values
         const useSavedId = address && Object.entries(addressValues).every(([key, value]) => address[key as keyof typeof address] === value)
-        const result = mockApi.placeOrder(tenant.id, customer.id, { name, mobile: phone, instructions, notes, saveAddress, coupon, address: { ...addressValues, id: useSavedId ? address.id : makeId() } })
+        const result = mockApi.placeOrder(tenant.id, customer.id, { name: customerName, mobile: phone, instructions, notes, saveAddress, coupon, address: { ...addressValues, id: useSavedId ? address.id : makeId() } })
         if (result.error) { placing.current = false; return result.error }
         navigate(base + '/order-success/' + result.id, { replace: true })
+        if (sendWhatsApp) {
+          const savedOrder = store.getState().db.orders.find(order => order.id === result.id && order.tenantId === tenant.id)
+          const chat = savedOrder && whatsAppChatUrl(tenant.whatsapp, orderWhatsAppMessage(savedOrder, tenant, t, name))
+          if (chat) window.open(chat, '_blank', 'noopener,noreferrer')
+        }
       }}/>}
     </section><Totals totals={totals} coupon={coupon}>
       {canApplyCoupon && !checkoutProblem && <details className="checkout-coupon">

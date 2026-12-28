@@ -4,6 +4,7 @@ import { Heart, MapPin, Search, ShoppingBag, ShoppingBasket, Store, UserRound } 
 import { Dialog, Empty } from '../components/common/ui'
 import { StoredImage } from '../components/common/StoredImage'
 import { StoreBrand } from '../components/common/StoreBrand'
+import { CustomerMenu } from '../components/storefront/CustomerMenu'
 import { useDb, useSession } from '../hooks/useApp'
 import { cartKey, deliversTo } from '../services/commerce'
 import { loadDeliveryArea, saveDeliveryArea } from '../services/persistence'
@@ -35,6 +36,8 @@ export function StoreLayout() {
   const { tenant, customerBase: base } = site
   const login = useMatch(joinRoute(base, 'login'))
   const registrationRedirect = useMatch(joinRoute(base, 'register'))
+  const passwordReset = useMatch(joinRoute(base, 'forgot-password'))
+  const home = useMatch({ path: joinRoute(base), end: true })
   const db = useDb()
   const session = useSession('customer:' + (tenant?.id ?? ''))
   const navigate = useNavigate()
@@ -42,7 +45,7 @@ export function StoreLayout() {
   const [editingLocation, setEditingLocation] = useState(false)
   const [selectedAreas, setSelectedAreas] = useState<Record<string, string>>({})
   if (!tenant) return null
-  if (login || registrationRedirect) return <main className="customer-auth-main"><Outlet key={tenant.id} context={tenant}/></main>
+  if (login || registrationRedirect || passwordReset) return <main className="customer-auth-main"><Outlet key={tenant.id} context={tenant}/></main>
   const categories = db.categories.filter(item => item.tenantId === tenant.id && item.active && !item.archived).sort((a, b) => a.sort - b.sort)
   const area = selectedAreas[tenant.id] ?? loadDeliveryArea(tenant.id)
   const count = (db.carts[cartKey(tenant.id, session?.id)] ?? []).reduce((sum, item) => sum + item.quantity, 0)
@@ -53,7 +56,7 @@ export function StoreLayout() {
       <Link className="wordmark" to={joinRoute(base)}><StoreBrand tenant={tenant}/></Link>
       <form className="search-box" onSubmit={event => { event.preventDefault(); navigate(base + '/products' + (search.trim() ? '?q=' + encodeURIComponent(search.trim()) : '')) }}>
         <Search size={19}/><input aria-label={t("Search store products")} value={search} onChange={event => setSearch(event.target.value)} placeholder={t("Search groceries, brands and essentials")}/><button type="submit">{t("Search")}</button></form>
-      <div className="header-actions"><Link to={base + (session ? '/profile' : '/login')} className="header-action" aria-label={session ? t("Account") : t("Sign in")}><UserRound size={20}/><span>{session ? t("Account") : t("Sign in")}</span></Link>
+      <div className="header-actions">{session ? <CustomerMenu key={tenant.id} base={base}/> : <Link to={base + '/login'} className="header-action" aria-label={t('Sign in')}><UserRound size={20} aria-hidden="true"/><span>{t('Sign in')}</span></Link>}
         <Link to={base + '/wishlist'} className="header-action" aria-label={t('Wishlist')}><Heart size={20} aria-hidden="true"/><span>{t('Wishlist')}</span></Link>
         <Link to={base + '/cart'} className="header-action cart-link"><ShoppingBag size={19}/><span>{t("Cart")}</span><strong>{count}</strong></Link></div>
     </div></header>
@@ -61,10 +64,10 @@ export function StoreLayout() {
       {categories.map(item => <Link key={item.id} to={base + '/category/' + item.id}>{name(item)}</Link>)}<Link className="offer-link" to={base + '/offers'}>{t("Offers")}</Link>
     </div></nav>
     <main className="shell store-main"><Outlet key={tenant.id} context={tenant}/></main>
-    <footer className="store-footer"><div className="shell footer-grid"><div><strong>{name(tenant)}</strong><p>{t(tenant.address)}</p></div>
+    {home && <footer className="store-footer"><div className="shell footer-grid"><div><strong>{name(tenant)}</strong><p>{t(tenant.address)}</p></div>
       <div><strong>{t("Store information")}</strong><p>{t(tenant.hours)}<br/>{tenant.mobile}<br/><a href={'mailto:' + tenant.email}>{tenant.email}</a></p></div>
       <div><strong>{t("Explore")}</strong><Link to={base + '/products'}>{t("All products")}</Link><Link to={base + '/my-orders'}>{t("My orders")}</Link><Link to={businessHref(site)}>{t("Switch store")}</Link></div>
-    </div></footer>
+    </div></footer>}
     {editingLocation && <Dialog title={t("Delivery area")} close={() => setEditingLocation(false)}>
       <DataForm schema={z.object({ area: required })} initial={{ area: deliversTo(tenant, area) ? area : '' }}
         fields={[{ name: 'area', label: 'Area', wide: true, ...(tenant.deliveryAreas?.length ? { type: 'select', options: [{ value: '', label: 'Choose an area' }, ...options(tenant.deliveryAreas)] } : {}) }]}

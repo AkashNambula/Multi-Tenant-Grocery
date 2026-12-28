@@ -17,6 +17,7 @@ const ShopCatalog = () => import('../pages/shop-admin/Catalog')
 const ShopCoupons = () => import('../pages/shop-admin/Coupons')
 const StoreCatalog = () => import('../pages/customer/Catalog')
 const CustomerAuth = () => import('../pages/auth/CustomerAuth')
+const PasswordReset = () => import('../pages/auth/CustomerPasswordReset')
 const Cart = () => import('../pages/customer/Cart')
 const Account = () => import('../pages/customer/Account')
 const Orders = () => import('../components/common/Orders')
@@ -34,6 +35,7 @@ const CustomerAuthCustomerAuth = loadPage(CustomerAuth, module => module.Custome
 const CustomerAuthCustomerGuard = loadPage(CustomerAuth, module => module.CustomerGuard)
 const CustomerRegistrationRedirect = loadPage(CustomerAuth, module => module.CustomerRegistrationRedirect)
 const CustomerLogout = loadPage(CustomerAuth, module => module.CustomerLogout)
+const CustomerPasswordReset = loadPage(PasswordReset, module => module.CustomerPasswordReset)
 const OrdersAdminOrderDetail = loadPage(Orders, module => module.AdminOrderDetail)
 const OverviewAdminCustomers = loadPage(Overview, module => module.AdminCustomers)
 const OverviewAdminOrders = loadPage(Overview, module => module.AdminOrders)
@@ -141,6 +143,7 @@ export function AppRoutes() {
       <Route path="wishlist" element={<StoreWishlist/>}/>
       <Route path="register" element={<CustomerRegistrationRedirect/>}/>
       <Route path="login" element={<CustomerAuthCustomerAuth/>}/>
+      <Route path="forgot-password" element={<CustomerPasswordReset/>}/>
       <Route path="logout" element={<CustomerLogout/>}/>
       <Route path="cart" element={<CartCart/>}/>
       <Route path="checkout" element={<CartCheckout/>}/>

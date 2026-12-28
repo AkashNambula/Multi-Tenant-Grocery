@@ -2,16 +2,23 @@ import { configureStore, createSlice, type PayloadAction } from '@reduxjs/toolki
 import { dataKey, loadDatabase, loadSessions, readDatabase, saveDatabase, saveSessions, type Sessions } from '../services/persistence'
 import type { Database, Session } from '../types/domain'
 
+export type NoticeTone = 'default' | 'cart-success' | 'error'
+type Notice = { message: string; tone: NoticeTone }
+const emptyNotice: Notice = { message: '', tone: 'default' }
+
 const dataSlice = createSlice({
   name: 'demo',
-  initialState: { db: loadDatabase(), sessions: loadSessions(), notice: '' },
+  initialState: { db: loadDatabase(), sessions: loadSessions(), notice: emptyNotice },
   reducers: {
     replaceDatabase: (state, action: PayloadAction<Database>) => { state.db = action.payload },
     setSession: (state, action: PayloadAction<{ key: string; session?: Session }>) => {
       if (action.payload.session) state.sessions[action.payload.key] = action.payload.session
       else delete state.sessions[action.payload.key]
     },
-    notify: (state, action: PayloadAction<string>) => { state.notice = action.payload },
+    notify: {
+      reducer: (state, action: PayloadAction<Notice>) => { state.notice = action.payload },
+      prepare: (message: string, tone: NoticeTone = 'default') => ({ payload: { message, tone } }),
+    },
   },
 })
 export const { replaceDatabase, setSession, notify } = dataSlice.actions

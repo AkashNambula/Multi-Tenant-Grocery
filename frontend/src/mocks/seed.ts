@@ -1,5 +1,6 @@
 import type { Database, Tenant, Category, Product, Customer, Order } from '../types/domain'
 import { customWeightFloor } from '../services/commerce'
+import { demoPhotoKeys } from './demoPhotoKeys'
 
 const stores = [
   ['lakshmi', 'lakshmi', 'Sri Lakshmi Kirana Store', 'lakshmi.admin'],
@@ -22,6 +23,64 @@ const catalog = [
 ] as const
 const brands = ['Harvest Trail', 'Good Pantry', 'Morning Fields', 'Daily Crunch', 'Spice Route', 'Orchard Cup', 'Nirmal Care', 'Clean Home', 'Harvest Trail', 'Nirmal Care', 'Clean Home', 'Morning Fields']
 const packs = [['1', 'Kg'], ['1', 'Litre'], ['500', 'Gram'], ['150', 'Gram'], ['100', 'Gram'], ['500', 'Millilitre'], ['1', 'Piece'], ['1', 'Packet'], ['1', 'Kg'], ['1', 'Piece'], ['500', 'Millilitre'], ['500', 'Gram']] as const
+
+function photo(key: string) {
+  if (demoPhotoKeys.has(key)) return `${import.meta.env.BASE_URL}demo-products/${key}.webp`
+}
+
+function seedProductKey(product: Product) {
+  if (!stores.some(([id]) => id === product.tenantId)) return
+  const category = catalog.find(([key]) => product.categoryId === `${product.tenantId}-${key}`)
+  if (!category) return
+  const [key, , names] = category
+  const index = names.findIndex(name => name === product.name)
+  if (index >= 0 && product.id === `${product.tenantId}-${key}-${index}`) return `${key}-${index}`
+}
+
+export function addDemoCatalogPhotos(db: Database) {
+  if (db.demoPhotoCount === demoPhotoKeys.size) return
+  for (const product of db.products) {
+    if (product.image || product.images?.length || product.archived) continue
+    const key = seedProductKey(product)
+    const reference = key && photo(key)
+    if (reference) {
+      product.image = reference
+      product.images = [reference]
+    }
+  }
+  for (const category of db.categories) {
+    if (category.image || category.archived || !stores.some(([id]) => id === category.tenantId)) continue
+    const group = catalog.find(([key, name]) => category.id === `${category.tenantId}-${key}` && category.name === name)
+    if (group) category.image = photo(group[0] + '-0')
+  }
+  db.demoPhotoCount = demoPhotoKeys.size
+}
+
+const demoReviews: Record<string, { rating: number; text: string }> = {
+  'grains-0': { rating: 5, text: 'The grains stayed separate after cooking and worked well for pulao.' },
+  'grains-1': { rating: 5, text: 'Easy to knead. The rotis were soft even after cooling.' },
+  'grains-2': { rating: 4, text: 'Cooked evenly and was good for a simple weekday dal.' },
+  'grains-3': { rating: 4, text: 'Light enough for everyday meals with dal and curd.' },
+  'grains-4': { rating: 5, text: 'Cooked quickly for khichdi and had a mild flavor.' },
+  'grains-5': { rating: 4, text: 'Held its shape in curry after an overnight soak.' },
+  'grains-7': { rating: 4, text: 'Fine texture and easy to whisk into a breakfast porridge.' },
+  'oils-0': { rating: 4, text: 'A mild oil for everyday cooking. The cap goes back on securely.' },
+  'dairy-0': { rating: 5, text: 'Worked well in tea and coffee without tasting too heavy.' },
+  'snacks-0': { rating: 4, text: 'Crisp chips with a simple salty flavor. The pack was easy to reseal.' },
+  'spices-0': { rating: 5, text: 'A small pinch gave the dal a bright color and an earthy aroma.' },
+  'drinks-0': { rating: 4, text: 'Sweet and fruity when served chilled. The mango flavor comes through.' },
+  'care-0': { rating: 4, text: 'A light scent and an easy-to-use bottle.' },
+  'home-0': { rating: 4, text: 'Easy to dilute in a bucket and the scent was mild.' },
+  'flour-0': { rating: 5, text: 'Made a smooth dough without needing much extra water.' },
+  'bath-0': { rating: 4, text: 'Rinsed out easily and the scent was fairly mild.' },
+  'cleaning-0': { rating: 4, text: 'The trigger was comfortable to use and mirrors wiped clean.' },
+  'produce-0': { rating: 5, text: 'The bananas ripened evenly and were good for breakfast.' },
+}
+
+export function getDemoReview(product: Product) {
+  const key = seedProductKey(product)
+  return key ? demoReviews[key] : undefined
+}
 
 export function createSeed(): Database {
   const tenants: Tenant[] = stores.map(([id, slug, name, username], index) => ({
@@ -70,5 +129,7 @@ export function createSeed(): Database {
       date: new Date(Date.now() - index * 86400000 - tenantIndex * 3600000).toISOString(),
     }
   }))
-  return { tenants, categories, products, customers, orders, carts: {}, intents: {}, stock: [], superSettings: { name: 'DailyBasket', email: 'support@example.test' } }
+  const db: Database = { tenants, categories, products, customers, orders, carts: {}, intents: {}, stock: [], superSettings: { name: 'DailyBasket', email: 'support@example.test' } }
+  addDemoCatalogPhotos(db)
+  return db
 }

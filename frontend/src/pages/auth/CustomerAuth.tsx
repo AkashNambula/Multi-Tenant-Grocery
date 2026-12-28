@@ -14,10 +14,10 @@ import { customerSignIn, demoCustomer, demoPassword, mockApi } from '../../servi
 import { setSession, store } from '../../store'
 import type { Customer } from '../../types/domain'
 import { makeId } from '../../utils/format'
-import { mobile, optionalEmail, password, required } from '../../validations/forms'
+import { customerEmail, mobile, password, required } from '../../validations/forms'
 
 const loginSchema = z.object({ identifier: required, password: z.string().min(1, 'This field is required.'), remember: z.boolean() })
-const registerSchema = z.object({ name: required, mobile, email: optionalEmail, password, confirm: password })
+const registerSchema = z.object({ name: required, mobile, email: customerEmail, password, confirm: password })
   .refine(values => values.password === values.confirm, { path: ['confirm'], message: 'Passwords must match.' })
 
 export function CustomerAuth() {
@@ -45,7 +45,9 @@ export function CustomerAuth() {
     completing.current = true
     store.dispatch(setSession({ key: 'customer:' + tenant.id, session: { role: 'customer', id: customer.id, tenantId: tenant.id, remember } }))
     const { restored } = result
-    toast(result.cartProblem || (restored ? 'Signed in and item added to cart' : 'Signed in'))
+    if (result.cartProblem) toast(result.cartProblem, 'error')
+    else if (restored) toast('Signed in and item added to cart', 'cart-success')
+    else toast('Signed in')
     const original = customerReturnPath(site, restored?.returnTo) ?? returnedPath
     const destination = checkoutDraft ? returnedPath : restored && restored.destination !== 'shop' ? base + '/' + restored.destination : original
     navigate(destination, { replace: true, state: returnState })
@@ -70,7 +72,7 @@ export function CustomerAuth() {
           name: checkoutDraft?.fields.name ?? '', mobile: checkoutDraft?.fields.mobile ?? '', email: '', password: '', confirm: '',
         }} fields={[
           { name: 'name', label: 'Full name', autoComplete: 'name' }, { name: 'mobile', label: 'Mobile number', type: 'tel', autoComplete: 'tel' },
-          { name: 'email', label: 'Email address (optional)', type: 'email', wide: true, autoComplete: 'email' },
+          { name: 'email', label: 'Email address', type: 'email', wide: true, autoComplete: 'email', required: true },
           { name: 'password', label: 'Password', type: 'password', autoComplete: 'new-password', hint: 'Use at least 8 characters.' },
           { name: 'confirm', label: 'Confirm password', type: 'password', autoComplete: 'new-password' },
         ]} label={t("Create account")} submit={values => finish({ tenantId: tenant.id, id: makeId(), name: values.name, mobile: values.mobile, email: values.email, addresses: [] }, false, values.password)}/>
@@ -83,7 +85,8 @@ export function CustomerAuth() {
           if (!customer) return 'Email, mobile number or password is incorrect.'
           return finish(customer, values.remember)
         }}>{hasDemoAccount && <button type="button" className="link-btn wide" onClick={() => setHelp(true)}>{t("Demo account access")}</button>}</DataForm>}
-        <div className="customer-auth-switch"><Link className="text-link" state={location.state} replace={!!checkoutDraft} to={base + (registering ? '/login' : '/login?mode=register')}>{registering ? t("Already registered? Sign in") : t("New customer? Create an account")}</Link></div>
+        <div className="customer-auth-switch row"><Link className="text-link" state={location.state} replace={!!checkoutDraft} to={base + (registering ? '/login' : '/login?mode=register')}>{registering ? t("Already registered? Sign in") : t("New customer? Create an account")}</Link>
+          {!registering && <Link className="text-link" to={base + '/forgot-password'} state={location.state}>{t('Forgot password?')}</Link>}</div>
         {help && <Dialog title={t("Demo account access")} close={() => setHelp(false)}><p>{t("Demo email")} <strong>{demoCustomer}</strong><br/>{t("Demo password")} <strong>{demoPassword}</strong></p></Dialog>}
       </div>
     </section>

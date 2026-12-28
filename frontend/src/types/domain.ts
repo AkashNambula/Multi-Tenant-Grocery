@@ -50,4 +50,5 @@ export type Database = {
   coupons?: Coupon[]
   reviews?: ProductReview[]
   wishlists?: Record<string, string[]>
+  demoPhotoCount?: number
 }

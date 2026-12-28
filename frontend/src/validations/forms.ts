@@ -1,7 +1,7 @@
 import { z } from 'zod'
 export const required = z.string().trim().min(1, 'This field is required.')
 export const email = z.email('Enter a valid email address.').trim()
-export const optionalEmail = z.union([email, z.literal('')])
+export const customerEmail = required.pipe(email)
 export const mobile = z.string().trim().regex(/^\d{10}$/, 'Enter a 10-digit mobile number.')
 export const pin = z.string().trim().regex(/^\d{6}$/, 'Enter a 6-digit PIN code.')
 export const password = z.string().min(8, 'Use at least 8 characters.')

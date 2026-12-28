@@ -26,12 +26,12 @@ export function useShopping() {
       const intent = { tenantId: tenant.id, productId, variantId, quantity, weightGrams, destination }
       if (!session) {
         const error = mockApi.rememberCartIntent({ ...intent, returnTo: pathname + search })
-        if (error) { toast(error); return error }
+        if (error) { toast(error, 'error'); return error }
         navigate(base + '/login?mode=register')
         return
       }
       const error = mockApi.addToCart(session?.id, intent)
-      if (error) { toast(error); return error }
+      if (error) { toast(error, 'error'); return error }
       if (destination === 'checkout') navigate(base + '/checkout')
       else {
         const db = store.getState().db
@@ -42,7 +42,7 @@ export function useShopping() {
         const message = weight === undefined ? t(count === quantity ? '{count} added to your bag' : '{count} in your bag', { count })
           : t('{weight} in your bag', { weight: t(weightLabel(weight)) })
         const itemLabel = item ? name(item.product) + (weight === undefined ? ' (' + t(packLabel(item.variant)) + ')' : '') : ''
-        toast(itemLabel ? message + ' · ' + itemLabel : message)
+        toast(itemLabel ? message + ' · ' + itemLabel : message, 'cart-success')
       }
     },
   }

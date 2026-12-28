@@ -84,11 +84,11 @@ Within the admin portals, only the assigned Shop Admin can view a store's custom
 
 - Platform dashboard, store creation and editing, storefront previews and URLs, store activation, independent Shop Admin access, and platform reports.
 - Store-specific products, pack prices and stock, archived catalog records, category and subcategory editing, inventory history with adjustment reasons, customer details and history, offers, banners, and delivery settings.
-- Three fictional stores with 72 grocery products each on a fresh browser profile, fictional customer accounts, and sample orders.
+- Three fictional stores with 72 grocery products each, demo prices and stock, generated product photos, fictional customer accounts, and sample orders. Selected products show a labeled demo review until they receive a customer review.
 - Public storefront browsing with category, brand, price, availability, and discount filters, sorting, pagination, pack selectors, product galleries, and featured, best-selling, essential, offer, and recent-product shelves.
 - Shoppers can browse as guests. Confirming Add to Cart or choosing Buy Now opens that store's registration page with a sign-in option. Successful authentication restores the selected pack, quantity, or custom weight once. Add to Cart returns to the original page, and Buy Now opens checkout.
 - Validated Cash on Delivery checkout updates stock, writes an order, and clears the basket in one local commit. Simulated order cancellation restores stock for available catalog items.
-- Customer profiles, saved delivery addresses, order history, reorder, and a copyable WhatsApp order preview.
+- Customer profiles, saved delivery addresses, order history, and reorder. Shoppers can opt into WhatsApp at checkout. After the order is saved, the store's WhatsApp chat opens with a numbered order summary ready to send.
 - Verified product reviews after delivery, with 1–5 stars, written feedback, and up to three optional photos. Reviews appear on the product page for shoppers using the same browser profile.
 - Redux Toolkit state with browser persistence and cross-tab refresh. Mock mutations are in `frontend/src/services/mockApi.ts`.
 
@@ -118,4 +118,4 @@ These are design notes for a later deployment. The current application runs enti
 
 Authentication, authorization, tenant isolation, inventory, orders, and payments are browser-only simulations. Use fictional customer details and passwords. Same-origin local routing supports the full store creation workflow. Each subdomain has separate localStorage and IndexedDB, so a mock store created on the admin origin does not appear on a separate origin. The production host checks simulate routing with origin-local fixtures. Existing local records are preserved when the seed changes, and simultaneous tab edits have limited conflict handling.
 
-Uploads accept PNG, JPEG, WebP, or GIF files up to 2 MB each, with up to eight product images. IndexedDB is subject to browser quota and can retain unreferenced uploads until site data is cleared. Cash on Delivery is simulated. The WhatsApp workflow previews and copies text locally. Checkout matches configured delivery areas by name, ignoring case. A blank delivery-area list accepts any area.
+Uploads accept PNG, JPEG, WebP, or GIF files up to 2 MB each, with up to eight product images. IndexedDB is subject to browser quota and can retain unreferenced uploads until site data is cleared. Cash on Delivery is simulated. Shoppers tap Send in WhatsApp to share the message. If the chat does not open, they can open it from the order confirmation. Checkout matches configured delivery areas by name, ignoring case. A blank delivery-area list accepts any area.

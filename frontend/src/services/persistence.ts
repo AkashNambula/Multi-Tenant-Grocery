@@ -1,4 +1,4 @@
-import { createSeed } from '../mocks/seed'
+import { addDemoCatalogPhotos, createSeed } from '../mocks/seed'
 import type { Database, Session } from '../types/domain'
 import { customWeightFloor, isKiloPack } from './commerce'
 import { migrateSeedSlugs } from './tenantResolver'
@@ -16,6 +16,7 @@ export function readDatabase(): Database | undefined {
     if (raw) {
       const db = JSON.parse(raw) as Database
       migrateSeedSlugs(db.tenants)
+      addDemoCatalogPhotos(db)
       for (const product of db.products) {
         if (product.customWeightMinGrams === undefined && /^(lakshmi|fresh|venkat)-(grains|flour)-\d+$/.test(product.id) &&
           product.variants.some(variant => !variant.archived && isKiloPack(variant))) product.customWeightMinGrams = customWeightFloor

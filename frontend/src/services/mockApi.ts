@@ -2,7 +2,7 @@ import { store, transact } from '../store'
 import type { Address, CartItem, Category, Coupon, Customer, Database, Intent, Order, OrderCoupon, OrderStatus, PasswordCredential, Product, Session, Tenant, Variant } from '../types/domain'
 import { makeId, round } from '../utils/format'
 import { addLine, adjustStock, cartKey, customWeightFloor, deliversTo, isKiloPack, packLabel, resolveLine, sameLine, stockUsed, summarize, validateLine, validStock, weightPack } from './commerce'
-import { addressSchema, amount, mobile, required } from '../validations/forms'
+import { addressSchema, amount, customerEmail, mobile, required } from '../validations/forms'
 import { demoPassword, superUsername } from '../constants/demo'
 import { createCredential, matchesPassword } from './credentials'
 import { hasShopAccess } from '../constants/shopAccess'
@@ -222,6 +222,8 @@ export const mockApi = {
     })
   },
   async authenticate(tenantId: string, customer: Customer, password?: string) {
+    const email = customer.email.trim()
+    if (password !== undefined && !customerEmail.safeParse(email).success) return { error: 'Enter a valid email address.' }
     let credential: PasswordCredential | undefined
     try {
       if (password !== undefined) credential = await createCredential(password)
@@ -231,8 +233,8 @@ export const mockApi = {
     const error = transact(db => {
       if (!db.tenants.some(item => item.id === tenantId && item.active)) return 'Store unavailable.'
       if (credential) {
-        if (db.customers.some(item => item.tenantId === tenantId && (item.mobile === customer.mobile || (customer.email && item.email.toLowerCase() === customer.email.toLowerCase())))) return 'An account with those details already exists at this store.'
-        db.customers.push({ ...customer, credential })
+        if (db.customers.some(item => item.tenantId === tenantId && (item.mobile === customer.mobile || item.email.toLowerCase() === email.toLowerCase()))) return 'An account with those details already exists at this store.'
+        db.customers.push({ ...customer, email, credential })
       } else if (!db.customers.some(item => item.id === customer.id && item.tenantId === tenantId &&
         item.credential?.hash === customer.credential?.hash)) {
         return 'Account details changed. Sign in again.'

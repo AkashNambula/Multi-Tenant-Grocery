@@ -9,18 +9,18 @@ import { saveImage } from '../../services/images'
 
 export type FieldSpec = {
   name: string; label: string; type?: 'number' | 'email' | 'password' | 'tel' | 'textarea' | 'select' | 'checkbox'
-  options?: { value: string; label: string }[]; wide?: boolean; placeholder?: string; autoComplete?: string; disabled?: boolean; hint?: string
+  options?: { value: string; label: string }[]; wide?: boolean; placeholder?: string; autoComplete?: string; disabled?: boolean; hint?: string; required?: boolean
 }
 export const options = (values: readonly string[]) => values.map(value => ({ value, label: value }))
 
 export function Field<T extends FieldValues>({ spec, register, error, onChange }: { spec: FieldSpec; register: UseFormRegister<T>; error?: string; onChange?: (value: string) => void }) {
   const t = useTranslation()
-  const { name, label, type, wide, placeholder, autoComplete, disabled, hint } = spec
+  const { name, label, type, wide, placeholder, autoComplete, disabled, hint, required } = spec
   const id = useId()
   const [visible, setVisible] = useState(false)
   const binding = register(name as Path<T>, { valueAsNumber: type === 'number', onChange: event => onChange?.(event.target.value) })
   const describedBy = error ? id + '-error' : hint ? id + '-hint' : undefined
-  const common = { ...binding, id, placeholder: placeholder && t(placeholder), autoComplete, disabled, 'aria-labelledby': id + '-label', 'aria-invalid': !!error, 'aria-describedby': describedBy }
+  const common = { ...binding, id, placeholder: placeholder && t(placeholder), autoComplete, disabled, required, 'aria-labelledby': id + '-label', 'aria-invalid': !!error, 'aria-describedby': describedBy }
   if (type === 'password') return <div className={'field' + (wide ? ' wide' : '')}>
     <label id={id + '-label'} htmlFor={id}>{t(label)}</label>
     <div className="password-field">

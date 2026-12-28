@@ -13,7 +13,7 @@ export function RatingStars({ rating }: { rating: number }) {
   </span>
 }
 
-export function ProductReviews({ reviews }: { reviews: ProductReview[] }) {
+export function ProductReviews({ reviews, sample }: { reviews: ProductReview[]; sample?: { rating: number; text: string } }) {
   const t = useTranslation()
   const locale = useLanguage() === 'te' ? 'te-IN' : 'en-IN'
   const [page, setPage] = useState(1)
@@ -23,7 +23,10 @@ export function ProductReviews({ reviews }: { reviews: ProductReview[] }) {
   const visible = [...reviews].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice((current - 1) * size, current * size)
   return <section id="product-reviews" className="panel product-reviews" aria-labelledby="product-reviews-title">
     <h2 id="product-reviews-title">{t('Ratings and reviews')}</h2>
-    {!visible.length && <p className="muted">{t('No reviews yet.')}</p>}
+    {!visible.length && (sample ? <div className="sample-review">
+      <div className="row"><Badge tone="gray">{t('Demo review')}</Badge><RatingStars rating={sample.rating}/></div>
+      <p>{sample.text}</p>
+    </div> : <p className="muted">{t('No reviews yet.')}</p>)}
     {visible.map(review => <article className="product-review" key={review.id}>
       <div className="row">
         <strong>{review.authorName}</strong>
