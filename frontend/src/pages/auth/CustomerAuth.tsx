@@ -1,11 +1,14 @@
-import { useCatalogText, useTranslation } from '../../components/common/Language'
+import { LanguageSwitch, useTranslation } from '../../components/common/Language'
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useLocation, Outlet } from 'react-router-dom'
+import { ArrowLeft } from 'lucide-react'
 import { z } from 'zod'
 import { DataForm } from '../../components/forms/Fields'
 import { Dialog } from '../../components/common/ui'
 import { StoreBrand } from '../../components/common/StoreBrand'
 import type { CheckoutAuthState } from '../../features/cart/checkoutState'
+import { useTenantSite } from '../../context/TenantSite'
+import { customerReturnPath, joinRoute } from '../../services/tenantUrls'
 import { toast, useDb, useSession, useTenant } from '../../hooks/useApp'
 import { customerSignIn, demoCustomer, demoPassword, mockApi } from '../../services/mockApi'
 import { setSession, store } from '../../store'
@@ -19,8 +22,8 @@ const registerSchema = z.object({ name: required, mobile, email: optionalEmail, 
 
 export function CustomerAuth() {
   const t = useTranslation()
-  const { name } = useCatalogText()
   const tenant = useTenant()
+  const site = useTenantSite()
   const db = useDb()
   const session = useSession('customer:' + tenant.id)
   const [help, setHelp] = useState(false)
@@ -28,9 +31,9 @@ export function CustomerAuth() {
   const navigate = useNavigate()
   const location = useLocation()
   const registering = new URLSearchParams(location.search).get('mode') === 'register'
-  const base = '/store/' + tenant.slug
+  const base = site.customerBase
   const authState: CheckoutAuthState | null = location.state
-  const returnedPath = typeof authState?.returnTo === 'string' && authState.returnTo.startsWith(base + '/') ? authState.returnTo : base
+  const returnedPath = customerReturnPath(site, authState?.returnTo) ?? joinRoute(base)
   const checkoutDraft = returnedPath === base + '/checkout' ? authState?.checkoutDraft : undefined
   const returnState = checkoutDraft ? { checkoutDraft } : undefined
   if (session?.role === 'customer' && db.customers.some(item => item.id === session.id && item.tenantId === tenant.id)) return completing.current ? <div className="loading" role="status">{t('Opening storefront…')}</div> : <Navigate to={returnedPath} state={returnState} replace/>
@@ -41,49 +44,64 @@ export function CustomerAuth() {
     if (result.error) return result.error
     completing.current = true
     store.dispatch(setSession({ key: 'customer:' + tenant.id, session: { role: 'customer', id: customer.id, tenantId: tenant.id, remember } }))
-    toast(result.cartProblem || (pending ? 'Signed in and item added to cart' : 'Signed in'))
-    const original = pending?.returnTo?.startsWith(base + '/') ? pending.returnTo : returnedPath
-    const destination = checkoutDraft ? returnedPath : pending && !result.cartProblem && pending.destination !== 'shop' ? base + '/' + pending.destination : original
+    const { restored } = result
+    toast(result.cartProblem || (restored ? 'Signed in and item added to cart' : 'Signed in'))
+    const original = customerReturnPath(site, restored?.returnTo) ?? returnedPath
+    const destination = checkoutDraft ? returnedPath : restored && restored.destination !== 'shop' ? base + '/' + restored.destination : original
     navigate(destination, { replace: true, state: returnState })
   }
 
-  return <section className="panel auth-panel">
-    <Link className="wordmark" to={base}><StoreBrand tenant={tenant}/></Link>
-    <h1>{registering ? t("Create an account") : t("Welcome back")}</h1>
-    <p className="muted">{checkoutDraft ? t('Create an account or sign in to finish placing your order.') : t('Shop with {store}.', { store: name(tenant) })}</p>
-    {registering ? <DataForm key="register" schema={registerSchema} initial={{
-      name: checkoutDraft?.fields.name ?? '', mobile: checkoutDraft?.fields.mobile ?? '', email: '', password: '', confirm: '',
-    }} fields={[
-      { name: 'name', label: 'Full name', wide: true, autoComplete: 'name' }, { name: 'mobile', label: 'Mobile number', type: 'tel', wide: true, autoComplete: 'tel' },
-      { name: 'email', label: 'Email address (optional)', type: 'email', wide: true, autoComplete: 'email' },
-      { name: 'password', label: 'Password', type: 'password', wide: true, autoComplete: 'new-password' },
-      { name: 'confirm', label: 'Confirm password', type: 'password', wide: true, autoComplete: 'new-password' },
-    ]} label={t("Create account")} submit={values => finish({ tenantId: tenant.id, id: makeId(), name: values.name, mobile: values.mobile, email: values.email, addresses: [] }, false, values.password)}/>
-    : <DataForm key="login" schema={loginSchema} initial={{ identifier: '', password: '', remember: false }} fields={[
-      { name: 'identifier', label: 'Email or mobile number', wide: true, autoComplete: 'username' },
-      { name: 'password', label: 'Password', type: 'password', wide: true, autoComplete: 'current-password' },
-      { name: 'remember', label: 'Remember me', type: 'checkbox', wide: true },
-    ]} label={t("Sign in")} submit={async values => {
-      const customer = await customerSignIn(db, tenant.id, values.identifier, values.password)
-      if (!customer) return 'Email, mobile number or password is incorrect.'
-      return finish(customer, values.remember)
-    }}>{hasDemoAccount && <button type="button" className="link-btn wide" onClick={() => setHelp(true)}>{t("Demo account access")}</button>}</DataForm>}
-    <Link className="text-link" state={location.state} replace={!!checkoutDraft} to={base + (registering ? '/login' : '/login?mode=register')}>{registering ? t("Already registered? Sign in") : t("New customer? Create an account")}</Link>
-    {help && <Dialog title={t("Demo account access")} close={() => setHelp(false)}><p>{t("Demo email")} <strong>{demoCustomer}</strong><br/>{t("Demo password")} <strong>{demoPassword}</strong></p></Dialog>}
-  </section>
+  return <div className="customer-auth-shell">
+    <div className="customer-auth-top between">
+        <Link className="customer-auth-back text-link" to={checkoutDraft ? returnedPath : joinRoute(base)} state={returnState}>
+        <ArrowLeft size={17} aria-hidden="true"/>{t(checkoutDraft ? 'Back to checkout' : 'Back to store')}
+      </Link>
+      <LanguageSwitch/>
+    </div>
+    <section className="customer-auth-card" aria-labelledby="customer-auth-title">
+      <div className="customer-auth-photo"><img src={import.meta.env.BASE_URL + 'customer-registration.webp'} alt="" width={900} height={1125}/></div>
+      <div className="auth-panel customer-auth-panel">
+        <Link className="wordmark customer-auth-brand" to={joinRoute(base)}><StoreBrand tenant={tenant}/></Link>
+        <h1 id="customer-auth-title">{registering ? t("Create an account") : t("Welcome back")}</h1>
+        <p className={checkoutDraft ? 'customer-auth-checkout' : 'muted'}>{checkoutDraft ? t('Create an account or sign in to finish placing your order.')
+          : pending ? t('Sign in or create an account to add your selected item.')
+            : t(registering ? 'You can use your mobile number to sign in next time.' : 'Sign in with your email or mobile number.')}</p>
+        {registering ? <DataForm key="register" schema={registerSchema} initial={{
+          name: checkoutDraft?.fields.name ?? '', mobile: checkoutDraft?.fields.mobile ?? '', email: '', password: '', confirm: '',
+        }} fields={[
+          { name: 'name', label: 'Full name', autoComplete: 'name' }, { name: 'mobile', label: 'Mobile number', type: 'tel', autoComplete: 'tel' },
+          { name: 'email', label: 'Email address (optional)', type: 'email', wide: true, autoComplete: 'email' },
+          { name: 'password', label: 'Password', type: 'password', autoComplete: 'new-password', hint: 'Use at least 8 characters.' },
+          { name: 'confirm', label: 'Confirm password', type: 'password', autoComplete: 'new-password' },
+        ]} label={t("Create account")} submit={values => finish({ tenantId: tenant.id, id: makeId(), name: values.name, mobile: values.mobile, email: values.email, addresses: [] }, false, values.password)}/>
+        : <DataForm key="login" schema={loginSchema} initial={{ identifier: '', password: '', remember: false }} fields={[
+          { name: 'identifier', label: 'Email or mobile number', wide: true, autoComplete: 'username' },
+          { name: 'password', label: 'Password', type: 'password', wide: true, autoComplete: 'current-password' },
+          { name: 'remember', label: 'Remember me', type: 'checkbox', wide: true },
+        ]} label={t("Sign in")} submit={async values => {
+          const customer = await customerSignIn(db, tenant.id, values.identifier, values.password)
+          if (!customer) return 'Email, mobile number or password is incorrect.'
+          return finish(customer, values.remember)
+        }}>{hasDemoAccount && <button type="button" className="link-btn wide" onClick={() => setHelp(true)}>{t("Demo account access")}</button>}</DataForm>}
+        <div className="customer-auth-switch"><Link className="text-link" state={location.state} replace={!!checkoutDraft} to={base + (registering ? '/login' : '/login?mode=register')}>{registering ? t("Already registered? Sign in") : t("New customer? Create an account")}</Link></div>
+        {help && <Dialog title={t("Demo account access")} close={() => setHelp(false)}><p>{t("Demo email")} <strong>{demoCustomer}</strong><br/>{t("Demo password")} <strong>{demoPassword}</strong></p></Dialog>}
+      </div>
+    </section>
+  </div>
 }
 export function CustomerRegistrationRedirect() {
-  const tenant = useTenant()
+  const { customerBase } = useTenantSite()
   const location = useLocation()
-  return <Navigate to={'/store/' + tenant.slug + '/login?mode=register'} replace state={location.state}/>
+  return <Navigate to={joinRoute(customerBase, 'login?mode=register')} replace state={location.state}/>
 }
 export function CustomerGuard() {
   const tenant = useTenant()
   const db = useDb()
   const session = useSession('customer:' + tenant.id)
   const location = useLocation()
+  const { customerBase } = useTenantSite()
   if (session?.role !== 'customer' || !db.customers.some(item => item.id === session.id && item.tenantId === tenant.id)) {
-    return <Navigate to={'/store/' + tenant.slug + '/login'} replace state={{ returnTo: location.pathname + location.search }}/>
+    return <Navigate to={joinRoute(customerBase, 'login')} replace state={{ returnTo: location.pathname + location.search }}/>
   }
   return <Outlet context={tenant}/>
 }
@@ -91,11 +109,12 @@ export function CustomerGuard() {
 export function CustomerLogout() {
   const t = useTranslation()
   const tenant = useTenant()
+  const { customerBase } = useTenantSite()
   const navigate = useNavigate()
   useEffect(() => {
     store.dispatch(setSession({ key: 'customer:' + tenant.id }))
     toast('Signed out')
-    navigate('/store/' + tenant.slug, { replace: true })
-  }, [navigate, tenant.id, tenant.slug])
+    navigate(joinRoute(customerBase), { replace: true })
+  }, [navigate, tenant.id, customerBase])
   return <div className="loading" role="status">{t('Signing out…')}</div>
 }

@@ -6,7 +6,9 @@ import { hasShopAccess, shopAdminHome, type ShopModule } from '../constants/shop
 import { useTenant } from '../hooks/useApp'
 import { AdminLayout } from '../layouts/AdminLayout'
 import { Directory, StoreLayout } from '../layouts/StoreLayout'
-import { AdminLogin, ShopAdminDirectory, ShopAdminLogin } from '../pages/auth/AdminLogin'
+import { AdminLogin, ShopAdminDirectory } from '../pages/auth/AdminLogin'
+import { useTenantSite } from '../context/TenantSite'
+import { businessHref, joinRoute } from '../services/tenantUrls'
 
 const Overview = () => import('../pages/shop-admin/Overview')
 const Stores = () => import('../pages/super-admin/Stores')
@@ -56,33 +58,41 @@ const StoresStores = loadPage(Stores, module => module.Stores)
 function ShopHome() {
   const t = useTranslation()
   const tenant = useTenant()
-  const home = shopAdminHome(tenant)
-  if (home !== '/shop-admin') return <Navigate to={home} replace/>
+  const { shopBase } = useTenantSite()
+  const home = shopAdminHome(tenant, shopBase)
+  if (home !== shopBase) return <Navigate to={home} replace/>
   return <PageHead title={t("No tabs assigned")} detail={t("Ask your Super Admin to grant access to the tabs you need.")}/>
 }
 
 function ShopModuleGuard({ module }: { module: ShopModule }) {
   const t = useTranslation()
   const tenant = useTenant()
+  const { shopBase } = useTenantSite()
   if (hasShopAccess(tenant, module)) return <Outlet context={tenant}/>
   return <><PageHead title={t("Access unavailable")} detail={t("Your Super Admin controls access to this tab.")}/>
-    <Link to={shopAdminHome(tenant)} className="btn secondary">{t("Go to your workspace")}</Link></>
+    <Link to={shopAdminHome(tenant, shopBase)} className="btn secondary">{t("Go to your workspace")}</Link></>
 }
 
 function StoreRecordsRestricted() {
   const t = useTranslation()
+  const { superBase } = useTenantSite()
   return <><PageHead title={t("Access unavailable")} detail="Customer records and order history are available in the assigned Shop Admin workspace."/>
-    <Link to="/super-admin/stores" className="btn secondary">Go to stores</Link></>
+    <Link to={joinRoute(superBase, 'stores')} className="btn secondary">Go to stores</Link></>
 }
 
 export function AppRoutes() {
   const t = useTranslation()
+  const site = useTenantSite()
+  const { application, customerBase, shopBase, superBase } = site
+  const errorTitle = { 'not-found': 'Store not found', unavailable: 'Store unavailable', unsupported: 'Unsupported hostname' } as const
+  if (application === 'not-found' || application === 'unavailable' || application === 'unsupported') {
+    return <main className="shell"><Empty title={t(errorTitle[application])}><Link className="btn primary" to={businessHref(site)}>{t('Browse stores')}</Link></Empty></main>
+  }
   return <Suspense fallback={<div className="loading shell" role="status">{t('Loading…')}</div>}><Routes>
-    <Route index element={<Directory/>}/>
-    <Route path="super-admin/login" element={<AdminLogin/>}/>
-    <Route path="shop-admin/login" element={<ShopAdminDirectory/>}/>
-    <Route path="store/:storeSlug/admin/login" element={<ShopAdminLogin/>}/>
-    <Route path="super-admin" element={<AdminLayout role="super-admin"/>}>
+    {application === 'business' && <Route index element={<Directory/>}/>}
+    {application === 'super-admin' && <>
+    <Route path={joinRoute(superBase, 'login')} element={<AdminLogin/>}/>
+    <Route path={joinRoute(superBase)} element={<AdminLayout role="super-admin"/>}>
       <Route index element={<Navigate to="dashboard" replace/>}/>
       <Route path="dashboard" element={<StoresPlatformOverview/>}/>
       <Route path="stores" element={<StoresStores/>}/>
@@ -94,8 +104,10 @@ export function AppRoutes() {
       <Route path="orders/*" element={<StoreRecordsRestricted/>}/>
       <Route path="reports" element={<StoresPlatformOverview reports/>}/>
       <Route path="settings" element={<StoresSettings platform/>}/>
-    </Route>
-    <Route path="shop-admin" element={<AdminLayout role="shop-admin"/>}>
+    </Route></>}
+    {application === 'shop-admin' && <>
+    <Route path={joinRoute(shopBase, 'login')} element={site.tenant ? <AdminLogin key={site.tenant.id} tenant={site.tenant}/> : <ShopAdminDirectory/>}/>
+    <Route path={shopBase} element={<AdminLayout role="shop-admin"/>}>
       <Route index element={<ShopHome/>}/>
       <Route element={<ShopModuleGuard module="dashboard"/>}><Route path="dashboard" element={<OverviewOverview/>}/></Route>
       <Route element={<ShopModuleGuard module="products"/>}>
@@ -117,8 +129,8 @@ export function AppRoutes() {
       <Route element={<ShopModuleGuard module="banners"/>}><Route path="banners" element={<StoresBanners/>}/></Route>
       <Route element={<ShopModuleGuard module="reports"/>}><Route path="reports" element={<OverviewOverview reports/>}/></Route>
       <Route element={<ShopModuleGuard module="settings"/>}><Route path="settings" element={<StoresSettings/>}/></Route>
-    </Route>
-    <Route path="store/:storeSlug" element={<StoreLayout/>}>
+    </Route></>}
+    {application === 'storefront' && <Route path={joinRoute(customerBase)} element={<StoreLayout/>}>
       <Route index element={<StoreCatalogHome/>}/>
       <Route path="categories" element={<StoreCatalogCategoryListing/>}/>
       <Route path="products" element={<StoreCatalogListing/>}/>
@@ -137,7 +149,7 @@ export function AppRoutes() {
         <Route path="profile" element={<AccountProfile/>}/>
         <Route path="addresses" element={<AccountAddresses/>}/>
       </Route>
-    </Route>
-    <Route path="*" element={<main className="shell"><Empty title={t("Page unavailable")}><Link className="btn primary" to="/">{t("Browse stores")}</Link></Empty></main>}/>
+    </Route>}
+    <Route path="*" element={<main className="shell"><Empty title={t("Page unavailable")}><Link className="btn primary" to={businessHref(site)}>{t("Browse stores")}</Link></Empty></main>}/>
   </Routes></Suspense>
 }

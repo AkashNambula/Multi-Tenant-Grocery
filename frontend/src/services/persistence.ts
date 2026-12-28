@@ -1,6 +1,7 @@
 import { createSeed } from '../mocks/seed'
 import type { Database, Session } from '../types/domain'
 import { customWeightFloor, isKiloPack } from './commerce'
+import { migrateSeedSlugs } from './tenantResolver'
 
 export const dataKey = 'dailybasket.database.v1'
 const sessionKey = 'dailybasket.sessions.v1'
@@ -14,6 +15,7 @@ export function readDatabase(): Database | undefined {
     const raw = localStorage.getItem(dataKey)
     if (raw) {
       const db = JSON.parse(raw) as Database
+      migrateSeedSlugs(db.tenants)
       for (const product of db.products) {
         if (product.customWeightMinGrams === undefined && /^(lakshmi|fresh|venkat)-(grains|flour)-\d+$/.test(product.id) &&
           product.variants.some(variant => !variant.archived && isKiloPack(variant))) product.customWeightMinGrams = customWeightFloor

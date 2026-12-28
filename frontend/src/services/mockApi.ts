@@ -7,6 +7,8 @@ import { demoPassword, superUsername } from '../constants/demo'
 import { createCredential, matchesPassword } from './credentials'
 import { hasShopAccess } from '../constants/shopAccess'
 import { couponSchema, quoteCoupon } from './coupons'
+import { reviewSchema, type ReviewInput } from './reviews'
+import { validateStoreSlug } from './tenantResolver'
 
 export { demoCustomer, demoPassword, superUsername } from '../constants/demo'
 export const shopAdminTenant = (db: Database, session?: Session) => db.tenants.find(item =>
@@ -28,6 +30,26 @@ export async function customerSignIn(db: Database, tenantId: string, identifier:
 }
 
 export const mockApi = {
+  saveProductReview(tenantId: string, orderId: string, productId: string, values: ReviewInput) {
+    const parsed = reviewSchema.safeParse(values)
+    if (!parsed.success) return parsed.error.issues[0].message
+    const session = store.getState().sessions['customer:' + tenantId]
+    if (session?.role !== 'customer' || session.tenantId !== tenantId) return 'Sign in to review an order.'
+    return transact(db => {
+      const order = db.orders.find(item => item.id === orderId && item.tenantId === tenantId && item.customerId === session.id)
+      if (order?.status !== 'Delivered' || !order.items.some(item => item.productId === productId)) return 'You can only review products from your delivered orders.'
+      const customer = db.customers.find(item => item.tenantId === tenantId && item.id === session.id)
+      if (!customer || !db.tenants.some(item => item.id === tenantId && item.active)) return 'Store or customer account unavailable.'
+      const reviews = db.reviews ??= []
+      const existing = reviews.find(item => item.tenantId === tenantId && item.productId === productId && item.customerId === customer.id)
+      const review = {
+        id: existing?.id ?? makeId(), tenantId, productId, customerId: customer.id, orderId,
+        authorName: customer.name, ...parsed.data, updatedAt: new Date().toISOString(),
+      }
+      if (existing) Object.assign(existing, review)
+      else reviews.push(review)
+    })
+  },
   saveCoupon(tenantId: string, values: Omit<Coupon, 'id' | 'tenantId'>, id?: string) {
     const parsed = couponSchema.safeParse(values)
     if (!parsed.success) return parsed.error.issues[0].message
@@ -51,18 +73,21 @@ export const mockApi = {
       if (password) credential = await createCredential(password)
     } catch { return 'Password storage is unavailable. Open this app over HTTPS or localhost.' }
     return transact(db => {
-      if (db.tenants.some(item => item.id !== tenant.id && item.slug === tenant.slug)) return 'This store slug is already in use.'
+      const existing = db.tenants.find(item => item.id === tenant.id)
+      if (existing && existing.slug !== tenant.slug) return 'The store slug cannot be changed after creation.'
+      const slugProblem = validateStoreSlug(tenant.slug, db.tenants, tenant.id)
+      if (slugProblem) return slugProblem
       if (db.tenants.some(item => item.id !== tenant.id && item.username.toLowerCase() === tenant.username.toLowerCase())) return 'This Shop Admin username is already assigned.'
       const index = db.tenants.findIndex(item => item.id === tenant.id)
       if (index < 0) {
         if (!credential) return 'Set a password for the new Shop Admin.'
-        db.tenants.push({ ...tenant, adminCredential: credential })
+        db.tenants.push({ ...tenant, createdAt: new Date().toISOString(), adminCredential: credential })
       }
       else {
         const previous = db.tenants[index]
         const accessChanged = credential || previous.active !== tenant.active || (previous.adminEnabled !== false) !== (tenant.adminEnabled !== false) ||
           previous.username.toLowerCase() !== tenant.username.toLowerCase()
-        db.tenants[index] = { ...tenant, adminCredential: credential ?? previous.adminCredential, adminRevision: accessChanged ? makeId() : previous.adminRevision }
+        db.tenants[index] = { ...tenant, createdAt: previous.createdAt, adminCredential: credential ?? previous.adminCredential, adminRevision: accessChanged ? makeId() : previous.adminRevision }
       }
     })
   },
@@ -177,12 +202,21 @@ export const mockApi = {
       found.variant.stock = stock
     })
   },
+  rememberCartIntent(intent: Intent) {
+    return transact(db => {
+      if (!db.tenants.some(item => item.id === intent.tenantId && item.active && item.available)) return 'This store is currently unavailable.'
+      const problem = validateLine(db, intent.tenantId, intent)
+      if (problem) return problem
+      db.intents[intent.tenantId] = intent
+    })
+  },
   async authenticate(tenantId: string, customer: Customer, password?: string) {
     let credential: PasswordCredential | undefined
     try {
       if (password !== undefined) credential = await createCredential(password)
     } catch { return { error: 'Password storage is unavailable. Open this app over HTTPS or localhost.' } }
     let cartProblem = ''
+    let restored: Intent | undefined
     const error = transact(db => {
       if (!db.tenants.some(item => item.id === tenantId && item.active)) return 'Store unavailable.'
       if (credential) {
@@ -193,10 +227,6 @@ export const mockApi = {
         return 'Account details changed. Sign in again.'
       }
       const pending = db.intents[tenantId]
-      if (pending) {
-        cartProblem = addLine(db, customer.id, pending)
-        delete db.intents[tenantId]
-      }
       const guestKey = cartKey(tenantId)
       const guestCart = db.carts[guestKey]
       if (guestCart?.length) {
@@ -205,8 +235,13 @@ export const mockApi = {
         db.carts[customerKey] = [...guestCart, ...existing.filter(line => !guestCart.some(item => sameLine(item, line)))]
         delete db.carts[guestKey]
       }
+      if (pending) {
+        cartProblem = addLine(db, customer.id, pending)
+        if (!cartProblem) restored = pending
+        delete db.intents[tenantId]
+      }
     })
-    return { error, cartProblem }
+    return { error, cartProblem, restored }
   },
   addToCart(customerId: string | undefined, intent: Intent) {
     return transact(db => addLine(db, customerId, intent))
@@ -300,6 +335,8 @@ export const mockApi = {
   },
   updateOrder(tenantId: string, orderId: string, status: OrderStatus) {
     return transact(db => {
+      const tenant = shopAdminTenant(db, store.getState().sessions['shop-admin'])
+      if (!tenant || tenant.id !== tenantId || !hasShopAccess(tenant, 'orders')) return 'You do not have access to update orders for this store.'
       const order = db.orders.find(item => item.tenantId === tenantId && item.id === orderId)
       if (!order) return 'This order is unavailable.'
       if (order.status === status) return

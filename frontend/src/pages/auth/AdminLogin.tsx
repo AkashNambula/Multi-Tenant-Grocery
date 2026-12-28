@@ -1,4 +1,4 @@
-﻿import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { ShieldCheck } from 'lucide-react'
 import { z } from 'zod'
 import { StoreBrand } from '../../components/common/StoreBrand'
@@ -9,31 +9,22 @@ import { setSession, store } from '../../store'
 import type { Tenant } from '../../types/domain'
 import { required } from '../../validations/forms'
 import { LanguageSwitch, useTranslation } from '../../components/common/Language'
+import { useTenantSite } from '../../context/TenantSite'
+import { joinRoute, tenantHref } from '../../services/tenantUrls'
 
 const schema = z.object({ username: required, password: z.string().min(1, 'This field is required.') })
-
-export function ShopAdminLogin() {
-  const t = useTranslation()
-  const { storeSlug } = useParams()
-  const db = useDb()
-  const tenant = db.tenants.find(item => item.slug === storeSlug)
-  if (tenant) return <AdminLogin key={tenant.id} tenant={tenant}/>
-  return <main className="auth-screen"><section className="panel auth-panel">
-    <h1>{t('Store unavailable')}</h1>
-    <Link className="text-link" to="/shop-admin/login">{t('Choose a store')}</Link>
-  </section></main>
-}
 
 export function ShopAdminDirectory() {
   const t = useTranslation()
   const db = useDb()
+  const site = useTenantSite()
   const session = useSession('shop-admin')
   const assigned = db.tenants.find(item => item.id === session?.tenantId)
-  if (assigned) return <Navigate to={'/store/' + assigned.slug + '/admin/login'} replace/>
+  if (assigned) return <Navigate to={tenantHref(site, assigned, 'admin/login')} replace/>
   return <main className="auth-screen"><section className="panel auth-panel">
     <h1>{t('Choose your store')}</h1>
     <ul className="auth-store-list">{db.tenants.filter(tenant => tenant.active && tenant.adminEnabled !== false).map(tenant =>
-      <li key={tenant.id}><Link className="wordmark" to={'/store/' + tenant.slug + '/admin/login'}><StoreBrand tenant={tenant}/></Link></li>
+      <li key={tenant.id}><Link className="wordmark" to={tenantHref(site, tenant, 'admin/login')}><StoreBrand tenant={tenant}/></Link></li>
     )}</ul>
   </section></main>
 }
@@ -41,15 +32,16 @@ export function ShopAdminDirectory() {
 export function AdminLogin({ tenant }: { tenant?: Tenant }) {
   const t = useTranslation()
   const db = useDb()
+  const site = useTenantSite()
   const role = tenant ? 'shop-admin' : 'super-admin'
   const session = useSession(role)
   const navigate = useNavigate()
-  const home = tenant ? '/shop-admin' : '/super-admin/dashboard'
+  const home = tenant ? site.shopBase : joinRoute(site.superBase, 'dashboard')
   const signedIn = tenant ? shopAdminTenant(db, session)?.id === tenant.id : session?.role === role && session.id === superUsername
   if (signedIn) return <Navigate to={home} replace/>
   return <main className={'auth-screen' + (tenant ? '' : ' platform-auth')}><section className="panel auth-panel">
     <div className="between">
-      {tenant ? <><Link to={'/store/' + tenant.slug} className="wordmark"><StoreBrand tenant={tenant}/></Link><LanguageSwitch/></>
+      {tenant ? <><Link to={tenantHref(site, tenant)} className="wordmark"><StoreBrand tenant={tenant}/></Link><LanguageSwitch/></>
         : <div className="wordmark"><span className="mark"><ShieldCheck size={20}/></span>{db.superSettings.name}</div>}
     </div>
     <h1>{tenant ? t('Shop Admin sign in') : 'Super Admin sign in'}</h1>

@@ -2,6 +2,24 @@
 
 The audit covered the existing React source, routes, form schemas, mock transactions, seed records, responsive styles, and browser smoke suite. The original app already provided protected portals, storefront browsing, CRUD forms, checkout, and local persistence. The changes extend those entry points.
 
+## Subdomain-ready frontend
+
+- Centralized hostname and pathname resolution in `frontend/src/services/tenantResolver.ts`, URL generation in `tenantUrls.ts`, and resolved scope in `frontend/src/context/TenantSite.tsx`. The same React routes serve the business site, Super Admin, storefronts, and Shop Admin portals. Local path routing and legacy seeded links remain supported.
+- Super Admin store creation suggests and validates a unique slug, reserves platform names, and locks the slug after creation. Store Details and the creation dialog show local and future production URLs. Local previews use the current development origin.
+- Scoped Shop Admin routes check the assigned tenant and module permissions. Storefront catalogs, accounts, carts, orders, and reviews use tenant IDs. An unauthenticated Add to Cart or Buy Now records the exact selection for that store and restores it once after registration or sign-in.
+- Hostname tests serve the same production build under simulated HTTPS origins. Mock records and images remain browser-origin local, and frontend guards simulate authorization. Real cross-origin sharing and deployment are outside this frontend phase.
+
+### Current verification
+
+| Check | Result |
+| --- | --- |
+| `npx tsc --noEmit` | Passed |
+| `npm run build` | Passed. Vite reported non-blocking dependency annotation and bundle-size warnings. |
+| `npm run test:tenancy` | Passed hostname resolution, reserved and duplicate slug rules, generated URLs, direct navigation, refresh, and portal isolation. |
+| `npm test` | Passed against a fresh production preview on loopback using local paths. Covered dynamic store creation, URL copy/preview, tenant access, Add to Cart and Buy Now authentication handoff, checkout, and responsive regression checks. |
+
+The carousel test now chooses its slide explicitly. During verification, an older preview process served the previous bundle, and the hostname test initially selected the wrong heading level on error pages. The current suites passed after those issues were corrected.
+
 | Module | Feature | Existing status | Identified issue | Required improvement | Final status | Test result |
 | --- | --- | --- | --- | --- | --- | --- |
 | Workspace | Application layout | Root-level Vite project | Frontend and project docs shared the root | Move the app and build configuration | Source, dependencies, tests, and build output live in `frontend/` | Install, dev startup, type check, and build exercised |
@@ -15,7 +33,7 @@ The audit covered the existing React source, routes, form schemas, mock transact
 | Shop Admin | Orders and customers | Order details, status selector, and customer list | Cancellation was immediate. Customer rows lacked details and history | Confirm cancellations and expose customer history | Cancellation dialog, tenant-scoped customer details and search/filter, paginated order and customer tables | Browser suite verifies customer lists and history for two stores, updates order status, confirms cancellation, and checks cross-store order and product routes |
 | Shop Admin | Branding and delivery | Basic contacts, logo, fees, hours, and availability | No banner editor or supported delivery areas | Add branded banners and enforce serviceable areas | Banners route, IndexedDB uploads, delivery area settings and checkout validation | Browser suite saves and renders a banner, chooses an area, and tests rejected and accepted checkout areas |
 | Storefront | Merchandising and product browsing | Responsive listings, category/brand/price filters, product pages, and basic shelves | No discount filter, gallery, card-level pack selector, Bestseller or Recently added collection | Complete browsing and merchandising | Added collections, minimum discounts, stock filters, gallery, pack choices, location selector, and visible registration | Browser suite verifies browsing, category/brand changes, search, product details and gallery. Individual collection orderings and discount thresholds were not separately exercised |
-| Customer | Registration, login and cart | Guest browsing and tenant-scoped customer carts | Adding items prompted guests to register | Let guests build a bag and reach checkout before sign-in | Place order opens registration or sign-in, then returns with the bag, delivery details, and coupon | Browser suite checks both auth paths, guest bag persistence, product packs and quantities, and tenant separation |
+| Customer | Registration, login and cart | Guest browsing and tenant-scoped carts | Guest add actions could proceed without authentication | Authenticate before adding an item | Store-specific registration or sign-in restores the item selection and destination | Browser suite exercises both auth paths, pack and quantity restoration, and tenant separation |
 | Customer | Checkout and orders | Validated COD, local order, inventory deduction and cart clearing | Missing area policy and explicit service-level session check | Validate eligibility and protect stock on retry or cancellation | Session, store, form, area, minimum, and stock checks. Local checkout commit and guarded cancellation | Browser suite sends two submit clicks, sees one order, checks admin visibility, confirms cancellation, checks stock, and blocks inactive storefront checkout |
 | Customer | Account and WhatsApp | Profiles, addresses, history, partial message preview | Missing reorder, password-change preview, clipboard action, and full message | Complete account tools and local order handoff | Validated simulated password change, atomic reorder, full order message and copy | Browser suite verifies saved address, history, reorder, and clipboard text. Password-change preview and address edit/remove branches were not separately exercised |
 | Persistence | Local records and uploads | Redux with localStorage and sessionStorage | Image data URLs shared the mock database quota | Store new images separately and preserve older local records | IndexedDB for uploaded images, backward-compatible image references and optional fields, expanded seed for fresh browsers | Browser suite reloads product uploads and local cart data. Legacy data URL compatibility was checked in source |
@@ -31,7 +49,6 @@ The audit covered the existing React source, routes, form schemas, mock transact
 - All records, auth, tenant isolation, and Cash on Delivery are browser simulations. Use fictional information. Existing profiles retain their stored catalogs. Clear site data to load all 216 seeded products.
 - Seeded accounts use the shared demo password. Newly created Shop Admin and customer accounts save a browser-local password credential. WhatsApp previews and copies locally.
 - Separate browser profiles and origins have separate records. Simultaneous edits across browser tabs have limited conflict handling. Image storage is subject to browser quota.
-- The supplied workspace has no `.git` directory. The frontend files were moved in place without creating Git metadata.
 
 ## Files changed
 

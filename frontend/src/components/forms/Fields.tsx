@@ -9,17 +9,18 @@ import { saveImage } from '../../services/images'
 
 export type FieldSpec = {
   name: string; label: string; type?: 'number' | 'email' | 'password' | 'tel' | 'textarea' | 'select' | 'checkbox'
-  options?: { value: string; label: string }[]; wide?: boolean; placeholder?: string; autoComplete?: string; disabled?: boolean
+  options?: { value: string; label: string }[]; wide?: boolean; placeholder?: string; autoComplete?: string; disabled?: boolean; hint?: string
 }
 export const options = (values: readonly string[]) => values.map(value => ({ value, label: value }))
 
 export function Field<T extends FieldValues>({ spec, register, error, onChange }: { spec: FieldSpec; register: UseFormRegister<T>; error?: string; onChange?: (value: string) => void }) {
   const t = useTranslation()
-  const { name, label, type, wide, placeholder, autoComplete, disabled } = spec
+  const { name, label, type, wide, placeholder, autoComplete, disabled, hint } = spec
   const id = useId()
   const [visible, setVisible] = useState(false)
   const binding = register(name as Path<T>, { valueAsNumber: type === 'number', onChange: event => onChange?.(event.target.value) })
-  const common = { ...binding, id, placeholder: placeholder && t(placeholder), autoComplete, disabled, 'aria-labelledby': id + '-label', 'aria-invalid': !!error, 'aria-describedby': error ? id + '-error' : undefined }
+  const describedBy = error ? id + '-error' : hint ? id + '-hint' : undefined
+  const common = { ...binding, id, placeholder: placeholder && t(placeholder), autoComplete, disabled, 'aria-labelledby': id + '-label', 'aria-invalid': !!error, 'aria-describedby': describedBy }
   if (type === 'password') return <div className={'field' + (wide ? ' wide' : '')}>
     <label id={id + '-label'} htmlFor={id}>{t(label)}</label>
     <div className="password-field">
@@ -29,6 +30,7 @@ export function Field<T extends FieldValues>({ spec, register, error, onChange }
         {visible ? <EyeOff size={19} aria-hidden="true"/> : <Eye size={19} aria-hidden="true"/>}
       </button>
     </div>
+    {hint && !error && <small className="muted" id={id + '-hint'}>{t(hint)}</small>}
     {error && <small className="field-error" id={id + '-error'}>{t(error)}</small>}
   </div>
   return <label className={'field ' + (wide ? 'wide ' : '') + (type === 'checkbox' ? 'check-field' : '')} htmlFor={id}>
@@ -36,6 +38,7 @@ export function Field<T extends FieldValues>({ spec, register, error, onChange }
     {type === 'textarea' ? <textarea {...common} rows={3}/> : type === 'select' ? <select {...common}>{spec.options?.map(option => <option key={option.value} value={option.value}>{t(option.label)}</option>)}</select> :
       <input {...common} type={type ?? 'text'} step={type === 'number' ? 'any' : undefined}/>}
     {type === 'checkbox' && <span id={id + '-label'}>{t(label)}</span>}
+    {hint && !error && <small className="muted" id={id + '-hint'}>{t(hint)}</small>}
     {error && <small className="field-error" id={id + '-error'}>{t(error)}</small>}
   </label>
 }
@@ -86,7 +89,9 @@ export function ImageField({ value, change, label }: { value: string; change: (i
   return <ImagePicker values={value ? [value] : []} change={images => change(images[0] ?? '')} label={label}/>
 }
 
-export function ImagePicker({ values, change, label, multiple = false }: { values: string[]; change: (images: string[]) => void; label: string; multiple?: boolean }) {
+export function ImagePicker({ values, change, label, multiple = false, maxImages = 8 }: {
+  values: string[]; change: (images: string[]) => void; label: string; multiple?: boolean; maxImages?: number
+}) {
   const [problem, setProblem] = useState('')
   const t = useTranslation()
   const [loading, setLoading] = useState(false)
@@ -99,7 +104,10 @@ export function ImagePicker({ values, change, label, multiple = false }: { value
       setProblem('Choose PNG, JPEG, WebP or GIF images up to 2 MB each.')
       return
     }
-    if (multiple && files.length + values.length > 8) { setProblem('Choose up to eight product images.'); return }
+    if (multiple && files.length + values.length > maxImages) {
+      setProblem(maxImages === 8 ? 'Choose up to eight product images.' : t('Choose up to {count} images.', { count: maxImages }))
+      return
+    }
     setLoading(true)
     try {
       const images = await Promise.all(files.map(saveImage))

@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build --configLoader runner",
     "preview": "vite preview --configLoader runner",
     "test": "npm run test:e2e",
-    "test:e2e": "node tests/frontend-smoke.mjs"
+    "test:e2e": "node tests/frontend-smoke.mjs",
+    "test:tenancy": "node tests/tenant-routing.mjs"
   },
   "dependencies": {
     "@reduxjs/toolkit": "^2.9.0",

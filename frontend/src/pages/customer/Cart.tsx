@@ -7,6 +7,7 @@ import { Empty, PageHead, Problem } from '../../components/common/ui'
 import { DataForm, options } from '../../components/forms/Fields'
 import { hasShopAccess } from '../../constants/shopAccess'
 import type { CheckoutDraft } from '../../features/cart/checkoutState'
+import { useTenantSite } from '../../context/TenantSite'
 import { toast, useDb, useSession, useTenant } from '../../hooks/useApp'
 import { addressLabel, availableVariants, cartKey, lineKey, packLabel, resolveLine, summarize, validateLine, weightLabel } from '../../services/commerce'
 import { loadDeliveryArea } from '../../services/persistence'
@@ -23,7 +24,7 @@ function useCart() {
   const customer = db.customers.find(item => item.tenantId === tenant.id && item.id === session?.id)
   const cart = db.carts[cartKey(tenant.id, customer?.id)] ?? []
   const totals = summarize(db, tenant, cart)
-  const base = '/store/' + tenant.slug
+  const { customerBase: base } = useTenantSite()
   const problem = cart.map(line => validateLine(db, tenant.id, line, cart)).find(Boolean)
   return { tenant, db, customer, cart, totals, base, problem }
 }

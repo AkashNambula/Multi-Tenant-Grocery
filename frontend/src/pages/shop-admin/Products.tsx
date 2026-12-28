@@ -1,3 +1,4 @@
+import { useTenantSite } from '../../context/TenantSite'
 import { useCatalogText, useTranslation } from '../../components/common/Language'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -18,6 +19,7 @@ const stockLabel = (product: Product) => availableVariants(product).every(item =
   availableVariants(product).some(item => item.stock <= product.low) ? 'Low stock' : 'In stock'
 
 export function AdminProducts({ offers = false }: { offers?: boolean }) {
+  const { shopBase } = useTenantSite()
   const t = useTranslation()
   const { name } = useCatalogText()
   const tenant = useTenant()
@@ -38,13 +40,13 @@ export function AdminProducts({ offers = false }: { offers?: boolean }) {
     (!filter || stockLabel(product) === filter) && [product.name, name(product), product.brand, t(product.brand), product.sku].join(' ').toLowerCase().includes(query.toLowerCase()))
   const size = 10
   const current = Math.min(page, Math.max(1, Math.ceil(rows.length / size)))
-  return <><PageHead title={offers ? t("Offers") : t("Products")} detail={offers ? t("Review discounted items and edit their pack prices.") : t("Manage catalog items, pricing and variants.")}>{canManageProducts && <Link className="btn primary" to="/shop-admin/products/create">{t("Add product")}</Link>}</PageHead>
+  return <><PageHead title={offers ? t("Offers") : t("Products")} detail={offers ? t("Review discounted items and edit their pack prices.") : t("Manage catalog items, pricing and variants.")}>{canManageProducts && <Link className="btn primary" to={shopBase + '/products/create'}>{t("Add product")}</Link>}</PageHead>
     <section className="panel"><div className="toolbar"><input aria-label={t("Search products")} placeholder={t('Search name, SKU or brand…')} value={query} onChange={event => { setQuery(event.target.value); setPage(1) }}/>
     <select aria-label={t("Category")} value={category} onChange={event => { setCategory(event.target.value); setPage(1) }}><option value="">{t("All categories")}</option>{categories.map(item => <option value={item.id} key={item.id}>{name(item)}</option>)}</select>
     <select aria-label={t("Stock status")} value={filter} onChange={event => { setFilter(event.target.value); setPage(1) }}><option value="">{t("All stock statuses")}</option>{['In stock', 'Low stock', 'Out of stock'].map(item => <option value={item} key={item}>{t(item)}</option>)}</select>
     <select aria-label={t("Product status")} value={status} onChange={event => { setStatus(event.target.value); setPage(1) }}><option value="">{t("Current products")}</option><option value="enabled">{t("Enabled")}</option><option value="disabled">{t("Disabled")}</option><option value="archived">{t("Archived")}</option></select></div>
     <Table rows={rows.slice((current - 1) * size, current * size)} getKey={item => item.id} columns={[
-      { title: 'Product', cell: item => canManageProducts ? <Link className="text-link" to={'/shop-admin/products/' + item.id}>{name(item)}</Link> : name(item) },
+      { title: 'Product', cell: item => canManageProducts ? <Link className="text-link" to={shopBase + '/products/' + item.id}>{name(item)}</Link> : name(item) },
       { title: 'SKU', cell: item => item.sku }, { title: 'Price', cell: item => money(availableVariants(item)[0].price) },
       { title: 'Stock', cell: item => <Badge tone={stockLabel(item) === 'In stock' ? 'green' : 'amber'}>{stockLabel(item)}</Badge> },
       ...(offers ? [{ title: 'Discount', cell: (item: Product) => Math.max(...availableVariants(item).map(percentage)) + '%' }] : []),
@@ -53,7 +55,7 @@ export function AdminProducts({ offers = false }: { offers?: boolean }) {
         const label = item.active ? 'Enabled' : 'Disabled'
         return canManageProducts ? <button className="link-btn" onClick={() => toast(mockApi.setProductActive(tenant.id, item.id, !item.active) || (item.active ? 'Product disabled' : 'Product enabled'))}>{t(label)}</button> : <Badge tone={item.active ? 'green' : 'gray'}>{label}</Badge>
       } },
-      { title: 'Actions', cell: item => !item.archived && (canManageProducts ? <div className="row"><Link className="text-link" to={'/shop-admin/products/' + item.id + '/edit'}>{t("Edit")}</Link>
+      { title: 'Actions', cell: item => !item.archived && (canManageProducts ? <div className="row"><Link className="text-link" to={shopBase + '/products/' + item.id + '/edit'}>{t("Edit")}</Link>
         <button className="link-btn danger-text" onClick={() => { setProblem(''); setConfirm(item) }}>{t("Archive")}</button></div> :
         <button className="link-btn" onClick={() => setOffer(item)}>{t("Edit offer price")}</button>) },
     ]}/><Pager page={current} size={size} count={rows.length} setPage={setPage}/></section>
@@ -108,6 +110,7 @@ export function ProductEditor() {
   return <ProductForm key={productId ?? 'new'} product={product}/>
 }
 function ProductForm({ product }: { product?: Product }) {
+  const { shopBase } = useTenantSite()
   const t = useTranslation()
   const { name, subcategory } = useCatalogText()
   const tenant = useTenant()
@@ -122,7 +125,7 @@ function ProductForm({ product }: { product?: Product }) {
   const category = categories.find(item => item.id === categoryId)
   const membership = category?.subcategories ?? []
   return <><PageHead title={product ? t("Edit product") : t("Add product")}/>
-    {!categories.length ? <Empty title={t("A category is required")} detail={hasShopAccess(tenant, 'categories') ? undefined : t("Ask your store administrator to create a category.")}>{hasShopAccess(tenant, 'categories') && <Link className="btn primary" to="/shop-admin/categories">{t("Manage categories")}</Link>}</Empty> :
+    {!categories.length ? <Empty title={t("A category is required")} detail={hasShopAccess(tenant, 'categories') ? undefined : t("Ask your store administrator to create a category.")}>{hasShopAccess(tenant, 'categories') && <Link className="btn primary" to={shopBase + '/categories'}>{t("Manage categories")}</Link>}</Empty> :
       <section className="panel editor-panel"><DataForm schema={productSchema} initial={{ nameTe: product?.nameTe ?? '', descriptionTe: product?.descriptionTe ?? '', customWeight: !!product?.customWeightMinGrams, minimumGrams: product?.customWeightMinGrams ?? customWeightFloor, ...(product ? { name: product.name, description: product.description, brand: product.brand, sku: product.sku, categoryId: product.categoryId, subcategory: product.subcategory, min: product.min, max: product.max, low: product.low, active: product.active, featured: product.featured } : {
         name: '', description: '', brand: '', sku: '', categoryId: categories[0].id, subcategory: '', min: 1, max: 10, low: 5, active: true, featured: false,
       }) }} fields={[
@@ -142,7 +145,7 @@ function ProductForm({ product }: { product?: Product }) {
         if (customWeight && !weightPack(item)) return 'Add a 1 Kg variant to set the price and stock for custom weights.'
         const error = mockApi.saveProduct(item, original)
         if (error) return error
-        toast(product ? 'Product updated' : 'Product created'); navigate('/shop-admin/products/' + item.id)
+        toast(product ? 'Product updated' : 'Product created'); navigate(shopBase + '/products/' + item.id)
       }}><p className="wide muted">{t('Custom weights use the 1 Kg variant’s price and stock. The minimum is 100 g or higher.')}</p>
       <ImagePicker label={t("Product images")} values={images} change={setImages} multiple/><section className="wide variant-panel">
         <div className="between"><h2>{t("Pack variants")}</h2><button className="btn secondary" type="button" onClick={() => setEditing('new')}>{t("Add variant")}</button></div>
@@ -164,6 +167,7 @@ function ProductForm({ product }: { product?: Product }) {
   </>
 }
 export function ProductView() {
+  const { shopBase } = useTenantSite()
   const t = useTranslation()
   const { name, description, subcategory } = useCatalogText()
   const { productId } = useParams()
@@ -172,7 +176,7 @@ export function ProductView() {
   const product = db.products.find(item => item.tenantId === tenant.id && item.id === productId)
   if (!product) return <Empty title={t("Product unavailable")}/>
   const category = db.categories.find(item => item.id === product.categoryId)
-  return <><PageHead title={name(product)} detail={t(product.brand) + ' · ' + product.sku}>{!product.archived && <Link className="btn primary" to={'/shop-admin/products/' + product.id + '/edit'}>{t("Edit product")}</Link>}</PageHead>
+  return <><PageHead title={name(product)} detail={t(product.brand) + ' · ' + product.sku}>{!product.archived && <Link className="btn primary" to={shopBase + '/products/' + product.id + '/edit'}>{t("Edit product")}</Link>}</PageHead>
     <section className="panel"><div className="row">{productImages(product).map(image => <StoredImage key={image} className="detail-image" reference={image} alt={product.name}/>)}</div><p>{description(product)}</p>
       <p>{category && name(category)} {product.subcategory && ' · ' + subcategory(category, product.subcategory)}</p>
       <p>{t('Purchase quantity {min}–{max} · Low-stock threshold {low}', { min: product.min, max: product.max, low: product.low })}</p><Badge>{product.archived ? t("Archived") : product.active ? t("Enabled") : t("Disabled")}</Badge>

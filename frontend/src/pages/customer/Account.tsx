@@ -12,6 +12,9 @@ import { mockApi } from '../../services/mockApi'
 import type { Address } from '../../types/domain'
 import { makeId, money } from '../../utils/format'
 import { addressFields, addressSchema, blankAddress, mobile, optionalEmail, password, required } from '../../validations/forms'
+import { OrderReviews } from './OrderReviews'
+import { useTenantSite } from '../../context/TenantSite'
+import { joinRoute } from '../../services/tenantUrls'
 
 function useAccount() {
   const tenant = useTenant()
@@ -20,7 +23,8 @@ function useAccount() {
   const session = useSession(key)
   const customer = db.customers.find(item => item.tenantId === tenant.id && item.id === session?.id)!
   const orders = db.orders.filter(item => item.tenantId === tenant.id && item.customerId === customer.id).sort((a, b) => b.date.localeCompare(a.date))
-  return { tenant, customer, orders, base: '/store/' + tenant.slug }
+  const { customerBase: base } = useTenantSite()
+  return { tenant, customer, orders, base }
 }
 function AccountNav() {
   const t = useTranslation()
@@ -112,7 +116,7 @@ export function CustomerOrder({ success = false }: { success?: boolean }) {
     t('Delivery address') + ' ' + addressLabel(order.address), t('Delivery instructions') + ' ' + (order.instructions || t('None')), t('Order notes') + ' ' + (order.notes || t('None')),
   ].join('\n')
   return <>{success ? <section className="success-banner"><CheckCircle2 size={34}/><h1>{t("Order placed")}</h1><p>{t('Order {id} · {store}', { id: order.id, store: name(tenant) })}</p>
-    <div className="row"><Link className="btn primary" to={base}>{t("Continue shopping")}</Link><Link className="btn secondary" to={base + '/my-orders/' + order.id}>{t("View order")}</Link></div></section> :
+    <div className="row"><Link className="btn primary" to={joinRoute(base)}>{t("Continue shopping")}</Link><Link className="btn secondary" to={base + '/my-orders/' + order.id}>{t("View order")}</Link></div></section> :
     <><PageHead title={'Order ' + order.id}><div className="row"><Link className="btn secondary" to={base + '/my-orders'}>{t("My orders")}</Link>
       <button className="btn primary" onClick={() => {
         const error = mockApi.reorder(tenant.id, customer.id, order.id)
@@ -120,6 +124,7 @@ export function CustomerOrder({ success = false }: { success?: boolean }) {
         if (!error) navigate(base + '/cart')
       }}>{t("Reorder")}</button></div></PageHead><Problem>{problem}</Problem></>}
     <OrderSummary order={order}/>
+    {order.status === 'Delivered' && <OrderReviews key={order.id} order={order}/>}
     <section className="panel whatsapp-panel"><div className="between"><div><h2>{t("WhatsApp order preview")}</h2><p className="muted">{t('Review the demo message for {phone}.', { phone: tenant.whatsapp })}</p></div>
       <button className="btn primary" onClick={() => setPreview(true)}><MessageCircle size={18}/> {t("Confirm order via WhatsApp")}</button></div>
       </section>

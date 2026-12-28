@@ -1,3 +1,4 @@
+import { useTenantSite } from '../../context/TenantSite'
 import { useCatalogText, useLanguage, useTranslation } from '../../components/common/Language'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -22,6 +23,7 @@ function useShopScope() {
   }
 }
 export function Overview({ reports = false }: { reports?: boolean }) {
+  const { shopBase } = useTenantSite()
   const t = useTranslation()
   const { name } = useCatalogText()
   const locale = useLanguage() === 'te' ? 'te-IN' : 'en-IN'
@@ -56,11 +58,12 @@ export function Overview({ reports = false }: { reports?: boolean }) {
       <ResponsiveContainer width="100%" height={260} minWidth={0}><BarChart data={chart} margin={{ top: 10, right: 12, left: 0, bottom: 8 }}>
         <CartesianGrid vertical={false} stroke="#e5efe9"/><XAxis dataKey="name" tick={{ fontSize: 12 }} interval={0}/><YAxis allowDecimals={false} tick={{ fontSize: 12 }}/><Tooltip cursor={{ fill: '#f1f8f3' }}/><Bar dataKey="value" name={t('Sales')} fill="#238253" radius={[5, 5, 0, 0]} maxBarSize={64}/>
       </BarChart></ResponsiveContainer>
-    </section>}{showOrderDetails && <section className="panel"><div className="between"><h2>{t("Recent orders")}</h2><Link className="text-link" to="/shop-admin/orders">{t("View orders")}</Link></div>
-    <OrdersTable orders={orders.slice(0, 5)} link={order => '/shop-admin/orders/' + order.id}/></section>}
+    </section>}{showOrderDetails && <section className="panel"><div className="between"><h2>{t("Recent orders")}</h2><Link className="text-link" to={shopBase + '/orders'}>{t("View orders")}</Link></div>
+    <OrdersTable orders={orders.slice(0, 5)} link={order => shopBase + '/orders/' + order.id}/></section>}
   </>
 }
 export function AdminOrders() {
+  const { shopBase } = useTenantSite()
   const t = useTranslation()
   const { orders } = useShopScope()
   const [query, setQuery] = useState('')
@@ -71,10 +74,11 @@ export function AdminOrders() {
   return <><PageHead title={t("Orders")} detail={t("Search and review orders.")}/><section className="panel"><div className="toolbar">
     <input aria-label={t("Search orders")} placeholder={t('Search order ID or customer…')} value={query} onChange={event => { setQuery(event.target.value); setPage(1) }}/>
     <select aria-label={t("Order status")} value={status} onChange={event => { setStatus(event.target.value); setPage(1) }}><option value="">{t("All statuses")}</option>{statuses.map(item => <option value={item} key={item}>{t(item)}</option>)}</select>
-  </div><OrdersTable orders={rows.slice((current - 1) * 12, current * 12)} link={order => '/shop-admin/orders/' + order.id}/>
+  </div><OrdersTable orders={rows.slice((current - 1) * 12, current * 12)} link={order => shopBase + '/orders/' + order.id}/>
     <Pager page={current} size={12} count={rows.length} setPage={setPage}/></section></>
 }
 export function AdminCustomers() {
+  const { shopBase } = useTenantSite()
   const t = useTranslation()
   const { customers, orders, tenant } = useShopScope()
   const showOrders = hasShopAccess(tenant, 'orders')
@@ -95,6 +99,6 @@ export function AdminCustomers() {
     {selected && <Dialog title={selected.name} close={() => setSelected(undefined)}>
       <p>{selected.mobile}{selected.email && ' · ' + selected.email}</p>
       {selected.addresses.length > 0 && <ul>{selected.addresses.map(address => <li key={address.id}>{addressLabel(address)}</li>)}</ul>}
-      {showOrders && <><h3>{t("Order history")}</h3><OrdersTable orders={customerOrders(selected)} showCustomer={false} link={order => '/shop-admin/orders/' + order.id}/></>}
+      {showOrders && <><h3>{t("Order history")}</h3><OrdersTable orders={customerOrders(selected)} showCustomer={false} link={order => shopBase + '/orders/' + order.id}/></>}
     </Dialog>}</>
 }

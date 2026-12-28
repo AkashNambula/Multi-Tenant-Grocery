@@ -2,9 +2,9 @@ import type { Database, Tenant, Category, Product, Customer, Order } from '../ty
 import { customWeightFloor } from '../services/commerce'
 
 const stores = [
-  ['lakshmi', 'sri-lakshmi-kirana', 'Sri Lakshmi Kirana Store', 'lakshmi.admin'],
-  ['fresh', 'fresh-mart', 'Fresh Mart', 'fresh.admin'],
-  ['venkat', 'venkateswara-supermarket', 'Venkateswara Supermarket', 'venkat.admin'],
+  ['lakshmi', 'lakshmi', 'Sri Lakshmi Kirana Store', 'lakshmi.admin'],
+  ['fresh', 'freshmart', 'Fresh Mart', 'fresh.admin'],
+  ['venkat', 'venkateswara', 'Venkateswara Supermarket', 'venkat.admin'],
 ]
 const catalog = [
   ['grains', 'Rice, Atta & Dal', ['Basmati Rice', 'Whole Wheat Atta', 'Toor Dal', 'Sona Masoori Rice', 'Moong Dal', 'Chana Dal', 'Poha', 'Ragi Flour']],

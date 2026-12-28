@@ -1,6 +1,6 @@
 import { useTranslation } from '../../components/common/Language'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { CircleCheck, CirclePause, Store, Users } from 'lucide-react'
 import { z } from 'zod'
 import { Badge, Dialog, Empty, PageHead, Pager, Problem } from '../../components/common/ui'
@@ -11,11 +11,15 @@ import { toast, useDb, useTenant } from '../../hooks/useApp'
 import { mockApi } from '../../services/mockApi'
 import { splitList } from '../../services/commerce'
 import type { Tenant } from '../../types/domain'
-import { makeId } from '../../utils/format'
+import { dateLabel, makeId } from '../../utils/format'
 import { amount, email, mobile, password, required } from '../../validations/forms'
 import { hasShopAccess, shopModules, type ShopModule } from '../../constants/shopAccess'
+import { useTenantSite } from '../../context/TenantSite'
+import { joinRoute, storeUrls, tenantHref } from '../../services/tenantUrls'
+import { suggestStoreSlug, validateStoreSlug } from '../../services/tenantResolver'
 
 export function PlatformOverview({ reports = false }: { reports?: boolean }) {
+  const { superBase } = useTenantSite()
   const { tenants } = useDb()
   const active = tenants.filter(tenant => tenant.active).length
   const stats = [
@@ -28,9 +32,9 @@ export function PlatformOverview({ reports = false }: { reports?: boolean }) {
     <div className="stats-grid">{stats.map(({ label, value, Icon }) =>
       <article className="stat" key={label}><div className="stat-icon"><Icon size={19}/></div><span>{label}</span><strong>{value}</strong></article>,
     )}</div>
-    <section className="panel"><div className="between"><h2>{reports ? 'Store account status' : 'Recent stores'}</h2><Link className="text-link" to="/super-admin/stores">Manage stores</Link></div>
+    <section className="panel"><div className="between"><h2>{reports ? 'Store account status' : 'Recent stores'}</h2><Link className="text-link" to={joinRoute(superBase, 'stores')}>Manage stores</Link></div>
       <Table rows={(reports ? [...tenants] : tenants.slice(-5)).reverse()} getKey={tenant => tenant.id} empty="No stores yet" columns={[
-        { title: 'Store', cell: tenant => <Link className="text-link" to={'/super-admin/stores/' + tenant.id}>{tenant.name}</Link> },
+        { title: 'Store', cell: tenant => <Link className="text-link" to={joinRoute(superBase, 'stores/' + tenant.id)}>{tenant.name}</Link> },
         { title: 'Status', cell: tenant => <Badge tone={tenant.active ? 'green' : 'gray'}>{tenant.active ? 'Active' : 'Inactive'}</Badge> },
         { title: 'Shop Admin', cell: tenant => tenant.username },
         { title: 'Sign-in access', cell: tenant => tenant.active && tenant.adminEnabled !== false ? 'Enabled' : 'Disabled' },
@@ -39,27 +43,34 @@ export function PlatformOverview({ reports = false }: { reports?: boolean }) {
 }
 
 export function Stores({ admins = false }: { admins?: boolean }) {
+  const site = useTenantSite()
   const { tenants } = useDb()
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('All statuses')
   const [confirm, setConfirm] = useState<Tenant>()
   const [problem, setProblem] = useState('')
   const [page, setPage] = useState(1)
-  const rows = tenants.filter(item => [item.name, item.owner, item.username, item.slug].join(' ').toLowerCase().includes(search.toLowerCase()) &&
+  const rows = tenants.filter(item => [item.name, item.owner, item.username, item.slug, item.id].join(' ').toLowerCase().includes(search.toLowerCase()) &&
     (filter === 'All statuses' || (item.active && (!admins || item.adminEnabled !== false)) === (filter === 'Active')))
   const current = Math.min(page, Math.max(1, Math.ceil(rows.length / 12)))
   return <><PageHead title={admins ? 'Shop administrators' : 'Stores'} detail={admins ? 'Review and assign store-level demo access.' : 'Manage your grocery store network.'}>
-    <Link className="btn primary" to="/super-admin/stores/create">Create store</Link>
+    <Link className="btn primary" to={joinRoute(site.superBase, 'stores/create')}>Create store</Link>
   </PageHead><div className="panel">
     <div className="toolbar"><input aria-label="Search stores" placeholder={admins ? 'Search administrators…' : 'Search stores…'} value={search} onChange={event => { setSearch(event.target.value); setPage(1) }}/>
       <select aria-label={admins ? 'Access status' : 'Store status'} value={filter} onChange={event => { setFilter(event.target.value); setPage(1) }}>{options(['All statuses', 'Active', 'Inactive']).map(item => <option key={item.value}>{item.label}</option>)}</select></div>
     <Table rows={rows.slice((current - 1) * 12, current * 12)} getKey={item => item.id} columns={[
-      { title: 'Store', cell: item => <Link className="text-link" to={'/super-admin/stores/' + item.id}>{item.name}</Link> },
+      { title: 'Store', cell: item => <><Link className="text-link" to={joinRoute(site.superBase, 'stores/' + item.id)}>{item.name}</Link>
+        <small className="store-table-meta">{item.slug} · {item.id}</small></> },
       { title: admins ? 'Username' : 'Owner', cell: item => admins ? item.username : item.owner },
       { title: 'Contact', cell: item => admins ? item.email : item.mobile },
       { title: 'Status', cell: item => { const active = item.active && (!admins || item.adminEnabled !== false); return <Badge tone={active ? 'green' : 'gray'}>{active ? 'Active' : 'Inactive'}</Badge> } },
-      { title: 'Actions', cell: item => <div className="row"><Link className="text-link" to={'/super-admin/stores/' + item.id + '/edit'}>{admins ? 'Edit access' : 'Edit'}</Link>
-        {item.active && <Link className="text-link" to={'/store/' + item.slug}>Preview</Link>}
+      { title: 'Store links', cell: item => <div className="store-table-links">
+        <Link className="text-link" to={tenantHref(site, item)}>Customer storefront</Link>
+        <Link className="text-link" to={tenantHref(site, item, 'admin')}>Shop Admin portal</Link>
+      </div> },
+      { title: 'Created', cell: item => item.createdAt ? dateLabel(item.createdAt) : '—' },
+      { title: 'Actions', cell: item => <div className="row"><Link className="text-link" to={joinRoute(site.superBase, 'stores/' + item.id + '/edit')}>{admins ? 'Edit access' : 'Edit'}</Link>
+        {item.active && <Link className="text-link" to={tenantHref(site, item)}>Preview</Link>}
         {!admins && <button className="link-btn" onClick={() => { setProblem(''); setConfirm(item) }}>{item.active ? 'Deactivate' : 'Activate'}</button>}</div> },
     ]}/>
     <Pager page={current} size={12} count={rows.length} setPage={setPage}/></div>{confirm && <Dialog title={confirm.active ? 'Deactivate store?' : 'Activate store?'} close={() => setConfirm(undefined)}>
@@ -81,7 +92,7 @@ const storeFields = [
   { name: 'adminEnabled', label: 'Allow Shop Admin access', type: 'checkbox' },
 ] as const
 const schema = z.object({
-  name: required, slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and hyphens.'),
+  name: required, slug: z.string().trim(),
   owner: required, mobile, email, whatsapp: mobile, address: required, username: z.string().trim().regex(/^[a-zA-Z0-9._-]+$/, 'Use letters, numbers, dots, underscores or hyphens.'), active: z.boolean(), adminEnabled: z.boolean(),
 })
 const initialTenant: Tenant = { id: '', name: '', slug: '', owner: '', mobile: '', email: '', whatsapp: '', address: '', logo: '', username: '', active: true, available: true, delivery: 35, minimum: 100, freeAbove: 499, hours: '8:00 AM – 9:00 PM' }
@@ -95,21 +106,42 @@ export function StoreEditor() {
 }
 function StoreForm({ tenant }: { tenant?: Tenant }) {
   const navigate = useNavigate()
+  const site = useTenantSite()
+  const { tenants } = useDb()
+  const [manualSlug, setManualSlug] = useState(!!tenant)
+  const [slug, setSlug] = useState(tenant?.slug ?? '')
   const [logo, setLogo] = useState(tenant?.logo ?? '')
   const [banner, setBanner] = useState(tenant?.banner ?? '')
   const [modules, setModules] = useState<ShopModule[]>(() =>
     tenant ? shopModules.filter(module => hasShopAccess(tenant, module.key)).map(module => module.key) : [])
-  const { name, slug, owner, mobile, email, whatsapp, address, username, active, adminEnabled = true } = tenant ?? initialTenant
+  const { name, owner, mobile, email, whatsapp, address, username, active, adminEnabled = true } = tenant ?? initialTenant
+  const slugProblem = validateStoreSlug(slug, tenants, tenant?.id)
   const editorSchema = schema.extend({ adminPassword: tenant ? z.union([z.literal(''), password]) : password })
-  const fields = [...storeFields, { name: 'adminPassword', label: tenant ? 'New Shop Admin password (optional)' : 'Shop Admin password', type: 'password' as const, autoComplete: 'new-password' }]
+    .superRefine((values, context) => {
+      const message = validateStoreSlug(values.slug, tenants, tenant?.id)
+      if (message) context.addIssue({ code: 'custom', path: ['slug'], message })
+    })
+  const slugHint = slug && !slugProblem ? new URL(storeUrls(slug).production.storefront).hostname : undefined
+  const fields = [...storeFields.map(field => field.name === 'slug' ? { ...field, disabled: !!tenant, hint: slugHint } : field),
+    { name: 'adminPassword', label: tenant ? 'New Shop Admin password (optional)' : 'Shop Admin password', type: 'password' as const,
+      autoComplete: 'new-password', hint: 'Use a fictional password for this demo.' }]
   return <><PageHead title={tenant ? 'Edit store' : 'Create store'} detail="Configure store identity and assign Shop Admin access."/><section className="panel editor-panel">
-    <DataForm schema={editorSchema} initial={{ name, slug, owner, mobile, email, whatsapp, address, username, active, adminEnabled, adminPassword: '' }} fields={fields} label={tenant ? 'Save changes' : 'Create store'} submit={async ({ adminPassword, ...values }) => {
+    <DataForm schema={editorSchema} initial={{ name, slug, owner, mobile, email, whatsapp, address, username, active, adminEnabled, adminPassword: '' }} fields={fields}
+      onFieldChange={(field, value, setValue) => {
+        if (field === 'slug') { setManualSlug(true); setSlug(value) }
+        if (field === 'name' && !manualSlug) {
+          const next = suggestStoreSlug(value)
+          setValue('slug', next)
+          setSlug(next)
+        }
+      }} label={tenant ? 'Save changes' : 'Create store'} submit={async ({ adminPassword, ...values }) => {
       const item = { ...(tenant ?? initialTenant), ...values, id: tenant?.id ?? makeId(), logo, banner, adminModules: modules }
       const problem = await mockApi.saveTenant(item, adminPassword)
       if (problem) return problem
       toast(tenant ? 'Store updated' : 'Store created')
-      navigate('/super-admin/stores/' + item.id)
+      navigate(joinRoute(site.superBase, 'stores/' + item.id), { state: { created: !tenant } })
     }}>
+      {slug && (slugProblem ? <div className="wide"><Problem>{slugProblem}</Problem></div> : <StoreUrlFields slug={slug} copy={false}/>)}
       <fieldset className="wide permission-panel">
         <legend>Shop Admin tab permissions</legend>
         <div className="between permission-header">
@@ -135,27 +167,63 @@ function StoreForm({ tenant }: { tenant?: Tenant }) {
 }
 export function StoreDetails() {
   const { storeId } = useParams()
-  const { tenants } = useDb()
+  const db = useDb()
+  const { tenants } = db
+  const site = useTenantSite()
+  const location = useLocation()
+  const navigate = useNavigate()
   const tenant = tenants.find(item => item.id === storeId)
-  const [showUrl, setShowUrl] = useState(false)
-  if (!tenant) return <Empty title="Store unavailable"/>
-  const storefront = '/store/' + tenant.slug
-  const url = new URL(storefront, location.origin).href
-  return <><PageHead title={tenant.name} detail={'/' + tenant.slug}><div className="row"><Link className="btn secondary" to={'/super-admin/stores/' + tenant.id + '/edit'}>Edit store</Link>
-    {tenant.active && <Link className="btn primary" to={storefront}>Preview storefront</Link>}
-    <button className="btn secondary" onClick={async () => { try { await navigator.clipboard.writeText(url); toast('Storefront URL copied') } catch { setShowUrl(true) } }}>Copy storefront URL</button></div></PageHead>
-    <section className="panel editor-panel">{showUrl && <label className="field">Storefront URL<input readOnly value={url} onFocus={event => event.target.select()}/></label>}
+  if (!tenant) return <Empty title="Store not found"/>
+  const { slug } = tenant
+  return <><PageHead title={tenant.name} detail={slug}><div className="row"><Link className="btn secondary" to={joinRoute(site.superBase, 'stores/' + tenant.id + '/edit')}>Edit store</Link>
+    {tenant.active && <><Link className="btn primary" to={tenantHref(site, tenant)}>Preview Store</Link>
+      <Link className="btn secondary" to={tenantHref(site, tenant, 'admin')}>Preview Shop Admin Portal</Link></>}</div></PageHead>
+    <section className="panel editor-panel">
     <StoredImage className="store-logo" reference={tenant.logo} alt="Store logo"/>
     {tenant.banner && <StoredImage className="store-banner" reference={tenant.banner} alt={tenant.name + ' banner'}/>}
     <div className="row store-login-links">
-      <Link className="text-link" to={storefront + '/admin/login'}>Shop Admin sign-in link</Link>
-      <Link className="text-link" to={storefront + '/login'}>Customer sign-in and registration link</Link>
+      <Link className="text-link" to={tenantHref(site, tenant, 'admin/login')}>Shop Admin sign-in link</Link>
+      <Link className="text-link" to={tenantHref(site, tenant, 'login')}>Customer sign-in and registration link</Link>
     </div>
+    <StoreUrlFields slug={slug}/>
     <dl className="details-grid">{Object.entries({
       Status: tenant.active ? 'Active' : 'Inactive', Owner: tenant.owner, Email: tenant.email, Mobile: tenant.mobile, WhatsApp: tenant.whatsapp,
       'Tenant ID': tenant.id, Address: tenant.address, 'Shop Admin': tenant.username, 'Shop Admin access': tenant.active && tenant.adminEnabled !== false ? 'Enabled' : 'Disabled',
       'Enabled tabs': shopModules.filter(module => hasShopAccess(tenant, module.key)).map(module => module.label).join(', ') || 'None',
-    }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section></>
+      Products: db.products.filter(item => item.tenantId === tenant.id && !item.archived).length,
+      Categories: db.categories.filter(item => item.tenantId === tenant.id && !item.archived).length,
+      'Created date': tenant.createdAt ? dateLabel(tenant.createdAt) : '—',
+    }).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>
+    {location.state?.created && <Dialog title="Store created" close={() => navigate(location.pathname, { replace: true })}>
+      <StoreUrlFields slug={slug}/>
+      <button type="button" className="btn primary" onClick={() => navigate(location.pathname, { replace: true })}>Done</button>
+    </Dialog>}</>
+}
+
+function StoreUrlFields({ slug, copy = true }: { slug: string; copy?: boolean }) {
+  const { mode } = useTenantSite()
+  const urls = storeUrls(slug, mode === 'path' ? window.location.origin : undefined)
+  const active = mode === 'path' ? urls.local : urls.production
+  const [problem, setProblem] = useState('')
+  async function copyUrl(url: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(url)
+      setProblem('')
+      toast(label + ' copied')
+    } catch { setProblem('Clipboard access is unavailable. Select and copy the URL below.') }
+  }
+  return <div className="wide store-url-fields">
+    {copy && <div className="row">
+      <button type="button" className="btn secondary" onClick={() => void copyUrl(active.storefront, 'Customer URL')}>Copy Customer URL</button>
+      <button type="button" className="btn secondary" onClick={() => void copyUrl(active.admin, 'Shop Admin URL')}>Copy Shop Admin URL</button>
+    </div>}
+    <Problem>{problem}</Problem>
+    {Object.entries(urls).map(([key, group]) => <fieldset key={key}>
+      <legend>{key === 'local' ? 'Local development URLs' : 'Future production URLs'}</legend>
+      {Object.entries({ 'Customer storefront': group.storefront, 'Shop Admin portal': group.admin, 'Shop Admin login': group.adminLogin })
+        .map(([label, url]) => <label className="field" key={label}><span>{label}</span><input readOnly value={url} onFocus={event => event.target.select()}/></label>)}
+    </fieldset>)}
+  </div>
 }
 export function Settings({ platform = false }: { platform?: boolean }) {
   const db = useDb()

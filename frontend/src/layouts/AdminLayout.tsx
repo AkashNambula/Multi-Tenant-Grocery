@@ -7,6 +7,9 @@ import { shopAdminTenant, superUsername } from '../services/mockApi'
 import { hasShopAccess, shopAdminHome, shopModules } from '../constants/shopAccess'
 import { LanguageSwitch, useCatalogText, useTranslation } from '../components/common/Language'
 import { StoreBrand } from '../components/common/StoreBrand'
+import { useTenantSite } from '../context/TenantSite'
+import { businessHref, joinRoute, tenantHref } from '../services/tenantUrls'
+import { PageHead } from '../components/common/ui'
 
 const superItems = [
   ['dashboard', 'Dashboard', LayoutDashboard], ['stores', 'Stores', Store], ['shop-admins', 'Shop Admins', Users],
@@ -20,6 +23,7 @@ const shopIcons = {
 export function AdminLayout({ role }: { role: 'super-admin' | 'shop-admin' }) {
   const t = useTranslation()
   const { name } = useCatalogText()
+  const site = useTenantSite()
   const session = useSession(role)
   const db = useDb()
   const signOutDestination = useRef<string>(undefined)
@@ -27,7 +31,12 @@ export function AdminLayout({ role }: { role: 'super-admin' | 'shop-admin' }) {
   const [collapsed, setCollapsed] = useState(false)
   const tenant = shopAdminTenant(db, session)
   const assigned = tenant ?? (role === 'shop-admin' ? db.tenants.find(item => item.id === session?.tenantId) : undefined)
-  const login = assigned ? '/store/' + assigned.slug + '/admin/login' : '/' + role + '/login'
+  const base = role === 'shop-admin' ? site.shopBase : site.superBase
+  const login = role === 'shop-admin' && !site.tenant && assigned ? tenantHref(site, assigned, 'admin/login') : joinRoute(base, 'login')
+  if (role === 'shop-admin' && site.tenant && tenant && site.tenant.id !== tenant.id) {
+    return <main className="shell"><PageHead title={t('Access denied')} detail={t('This Shop Admin account is assigned to a different store.')}/>
+      <Link className="btn primary" to={login}>{t('Sign in to this store')}</Link></main>
+  }
   if (session?.role !== role || (role === 'shop-admin' ? !tenant : session.id !== superUsername)) {
     return <Navigate to={signOutDestination.current ?? login} replace/>
   }
@@ -35,12 +44,12 @@ export function AdminLayout({ role }: { role: 'super-admin' | 'shop-admin' }) {
     .map(({ key, label }) => [key, label, shopIcons[key]] as const) : superItems
   return <div className={'admin-layout' + (collapsed ? ' admin-collapsed' : '')}>
     <aside id="admin-sidebar" className={'sidebar ' + (open ? 'sidebar-open' : '')}>
-      <Link to={tenant ? shopAdminHome(tenant) : '/super-admin/dashboard'} className="wordmark" aria-label={tenant ? name(tenant) : t("DailyBasket administration")}>
+      <Link to={tenant ? shopAdminHome(tenant, base) : joinRoute(base, 'dashboard')} className="wordmark" aria-label={tenant ? name(tenant) : t("DailyBasket administration")}>
         {tenant ? <StoreBrand tenant={tenant} nameClassName="sidebar-label"/> : <><span className="mark"><ShoppingBasket size={20}/></span><span className="sidebar-label">{db.superSettings.name}</span></>}
       </Link>
       <p className="sidebar-caption">{role === 'super-admin' ? 'Platform administration' : t('Shop Admin')}</p>
       <nav aria-label={t("Administration")}>{navigation.map(([path, label, Icon]) =>
-        <NavLink aria-label={t(label)} title={collapsed ? t(label) : undefined} onClick={() => setOpen(false)} key={path} to={'/' + role + '/' + path}><Icon size={18}/><span className="sidebar-label">{t(label)}</span></NavLink>)}</nav>
+        <NavLink aria-label={t(label)} title={collapsed ? t(label) : undefined} onClick={() => setOpen(false)} key={path} to={joinRoute(base, path)}><Icon size={18}/><span className="sidebar-label">{t(label)}</span></NavLink>)}</nav>
       <button className="sidebar-logout" aria-label={t("Sign out")} onClick={() => {
         signOutDestination.current = login
         store.dispatch(setSession({ key: role }))
@@ -51,7 +60,7 @@ export function AdminLayout({ role }: { role: 'super-admin' | 'shop-admin' }) {
     <div className="admin-body"><header className="admin-top"><button className="icon-btn mobile-toggle" aria-controls="admin-sidebar" aria-expanded={open} aria-label={open ? t("Close navigation") : t("Open navigation")} onClick={() => setOpen(!open)}>{open ? <X/> : <Menu/>}</button>
       <button className="icon-btn desktop-toggle" aria-controls="admin-sidebar" aria-expanded={!collapsed} aria-label={collapsed ? t("Expand sidebar") : t("Collapse sidebar")} onClick={() => setCollapsed(!collapsed)}><PanelLeft size={19}/></button>
       <span>{role === 'super-admin' ? 'Super Admin' : t("Shop Admin")}</span>
-      <Link className="btn secondary" to={tenant ? '/store/' + tenant.slug : '/'}>{tenant ? t("View storefront") : 'View stores'}</Link>
+      <Link className="btn secondary" to={tenant ? tenantHref(site, tenant) : businessHref(site)}>{tenant ? t("View storefront") : 'View stores'}</Link>
       {role === 'shop-admin' && <LanguageSwitch/>}
     </header><main className="admin-main"><Outlet context={tenant}/></main></div>
   </div>

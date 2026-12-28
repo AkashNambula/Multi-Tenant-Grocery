@@ -6,7 +6,9 @@ import { Badge, Empty, PageHead, Pager } from '../../components/common/ui'
 import { StoredImage } from '../../components/common/StoredImage'
 import { PackPrice, ProductCard, ProductImage } from '../../components/storefront/ProductCard'
 import { StoreHero } from '../../components/storefront/StoreHero'
+import { ProductReviews, RatingStars } from '../../components/storefront/ProductReviews'
 import { useShopping } from '../../features/cart/useShopping'
+import { useTenantSite } from '../../context/TenantSite'
 import { useDb, useTenant } from '../../hooks/useApp'
 import { availableVariants, customWeightFloor, packLabel, percentage, productImages, sellable, stockUsed, weightPack, weightPrice } from '../../services/commerce'
 import { money } from '../../utils/format'
@@ -17,6 +19,7 @@ const tones = ['sage', 'cream', 'blue', 'peach']
 function useCatalog() {
   const db = useDb()
   const tenant = useTenant()
+  const { customerBase: base } = useTenantSite()
   const categories = db.categories.filter(item => item.tenantId === tenant.id && item.active && !item.archived).sort((a, b) => a.sort - b.sort)
   const products = db.products.filter(item => item.tenantId === tenant.id && sellable(db, item))
   const sold = new Map<string, number>()
@@ -26,7 +29,7 @@ function useCatalog() {
   }
   const bestSelling = products.filter(item => sold.has(item.id)).sort((a, b) => sold.get(b.id)! - sold.get(a.id)!)
   const recentlyAdded = [...products].reverse().sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
-  return { tenant, categories, products, bestSelling, recentlyAdded, base: '/store/' + tenant.slug }
+  return { tenant, categories, products, bestSelling, recentlyAdded, base }
 }
 function CategoryCards({ categories, base }: { categories: Category[]; base: string }) {
   const { name } = useCatalogText()
@@ -142,6 +145,9 @@ function ProductPanel({ product, related, pack }: { product: Product; related: P
   const t = useTranslation()
   const { name, description } = useCatalogText()
   const tenant = useTenant()
+  const db = useDb()
+  const reviews = db.reviews?.filter(item => item.tenantId === tenant.id && item.productId === product.id) ?? []
+  const average = reviews.length ? reviews.reduce((sum, item) => sum + item.rating, 0) / reviews.length : 0
   const { base, add } = useShopping()
   const variants = availableVariants(product)
   const images = productImages(product)
@@ -169,7 +175,12 @@ function ProductPanel({ product, related, pack }: { product: Product; related: P
   return <><Link className="text-link breadcrumb" to={base + '/products'}>{t("All groceries")}</Link><section className="product-detail panel">
     <div><ProductImage product={product} reference={images[image] ?? images[0]} className="detail-media"/>
       {images.length > 1 && <div className="row gallery">{images.map((reference, index) => <button type="button" key={reference} aria-label={t('Show product image {number}', { number: index + 1 })} aria-pressed={image === index} className="btn secondary" onClick={() => setImage(index)}><StoredImage reference={reference} alt=""/></button>)}</div>}
-    </div><div><p className="muted">{t(product.brand)}</p><h1>{name(product)}</h1><p>{description(product)}</p>
+    </div><div><p className="muted">{t(product.brand)}</p><h1>{name(product)}</h1>
+      {reviews.length > 0 && <a className="text-link product-rating-link" href="#product-reviews">
+        <RatingStars rating={Number(average.toFixed(1))}/>
+        <span>{average.toFixed(1)} · {t(reviews.length === 1 ? '1 review' : '{count} reviews', { count: reviews.length })}</span>
+      </a>}
+      <p>{description(product)}</p>
       {!custom && <div className="row"><PackPrice variant={shownPrice}/>{percentage(shownPrice) > 0 && <Badge>{t('{percent}% off', { percent: percentage(shownPrice) })}</Badge>}</div>}
       <label className="field"><span>{t("Pack size")}</span><select value={id} onChange={event => { setId(event.target.value); setQuantity(product.min) }}>{variants.map(item => <option key={item.id} value={item.id}>{t(packLabel(item))}</option>)}
         {offerTwoKilos && <option value="two-kilos">{t("2 Kg")}</option>}{loose && <option value="custom">{t("Custom weight")}</option>}</select></label>
@@ -182,5 +193,5 @@ function ProductPanel({ product, related, pack }: { product: Product; related: P
       {available && !twoKilos && weight === undefined && <label className="field quantity-field"><span>{t("Quantity")}</span><input type="number" min={product.min} max={max} value={quantity} onChange={event => setQuantity(event.target.valueAsNumber || product.min)}/></label>}
       <div className="row"><button className="btn secondary" disabled={!tenant.available || !valid} onClick={() => buy('shop')}>{t("Add to cart")}</button>
       <button className="btn primary" disabled={!tenant.available || !valid} onClick={() => buy('checkout')}>{t("Buy now")}</button></div>
-    </div></section><Shelf title={t("Related products")} href={base + '/category/' + product.categoryId} products={related}/></>
+    </div></section><ProductReviews reviews={reviews}/><Shelf title={t("Related products")} href={base + '/category/' + product.categoryId} products={related}/></>
 }

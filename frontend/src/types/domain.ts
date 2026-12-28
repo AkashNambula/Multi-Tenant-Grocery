@@ -12,6 +12,7 @@ export type Tenant = {
   banner?: string; deliveryAreas?: string[]; adminEnabled?: boolean; adminRevision?: string
   nameTe?: string
   adminModules?: ShopModule[]; adminCredential?: PasswordCredential
+  createdAt?: string
 }
 export type Category = { id: string; tenantId: string; name: string; nameTe?: string; subcategories: string[]; subcategoriesTe?: string[]; active: boolean; sort: number; image?: string; archived?: boolean }
 export type Variant = { id: string; size: string; unit: typeof units[number]; mrp: number; price: number; stock: number; archived?: boolean }
@@ -37,10 +38,15 @@ export type Order = {
   coupon?: OrderCoupon
   delivery: number; total: number; status: OrderStatus; payment: 'Cash on Delivery'; date: string
 }
+export type ProductReview = {
+  id: string; tenantId: string; productId: string; customerId: string; orderId: string
+  authorName: string; rating: number; text: string; images: string[]; updatedAt: string
+}
 export type StockEvent = { id: string; tenantId: string; product: string; pack: string; from: number; to: number; date: string; reason?: string }
 export type Database = {
   tenants: Tenant[]; categories: Category[]; products: Product[]; customers: Customer[]; orders: Order[]
   stock: StockEvent[]; carts: Record<string, CartItem[]>; intents: Record<string, Intent>
   superSettings: { name: string; email: string }
   coupons?: Coupon[]
+  reviews?: ProductReview[]
 }

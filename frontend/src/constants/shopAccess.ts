@@ -21,7 +21,7 @@ export function hasShopAccess(tenant: Tenant, module: ShopModule) {
   return tenant.adminModules?.includes(module) ?? module !== 'coupons'
 }
 
-export function shopAdminHome(tenant: Tenant) {
+export function shopAdminHome(tenant: Tenant, base: string) {
   const first = shopModules.find(module => hasShopAccess(tenant, module.key))
-  return first ? '/shop-admin/' + first.key : '/shop-admin'
+  return first ? base + '/' + first.key : base
 }
