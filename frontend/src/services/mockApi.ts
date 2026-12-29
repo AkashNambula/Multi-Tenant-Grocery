@@ -260,14 +260,6 @@ export const mockApi = {
       found.variant.stock = stock
     })
   },
-  rememberCartIntent(intent: Intent) {
-    return transact(db => {
-      if (!db.tenants.some(item => item.id === intent.tenantId && item.active && item.available)) return 'This store is currently unavailable.'
-      const problem = validateLine(db, intent.tenantId, intent)
-      if (problem) return problem
-      db.intents[intent.tenantId] = intent
-    })
-  },
   async authenticate(tenantId: string, customer: Customer, password?: string) {
     const email = customer.email.trim()
     if (password !== undefined && !customerEmail.safeParse(email).success) return { error: 'Enter a valid email address.' }
@@ -310,7 +302,11 @@ export const mockApi = {
     return { error, cartProblem, restored }
   },
   addToCart(customerId: string | undefined, intent: Intent) {
-    return transact(db => addLine(db, customerId, intent))
+    return transact(db => {
+      const error = addLine(db, customerId, intent)
+      if (error) return error
+      if (customerId === undefined) delete db.intents[intent.tenantId]
+    })
   },
   updateCart(tenantId: string, customerId: string | undefined, original: CartItem, next?: Intent) {
     return transact(db => {

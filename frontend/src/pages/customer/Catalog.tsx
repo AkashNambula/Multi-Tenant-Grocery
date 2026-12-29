@@ -1,7 +1,7 @@
 import { useCatalogText, useTranslation } from '../../components/common/Language'
-import { useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Bean, Coffee, Cookie, Droplet, Milk, Package, SprayCan, Wheat } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, Bean, Check, ChevronDown, Coffee, Cookie, Droplet, Milk, Package, Search, ShoppingBasket, SlidersHorizontal, SprayCan, Wheat } from 'lucide-react'
 import { Badge, Empty, PageHead, Pager } from '../../components/common/ui'
 import { StoredImage } from '../../components/common/StoredImage'
 import { PackPrice, ProductCard, ProductImage } from '../../components/storefront/ProductCard'
@@ -14,6 +14,7 @@ import { useDb, useTenant } from '../../hooks/useApp'
 import { getDemoReview } from '../../mocks/seed'
 import { availableVariants, customerStock, customWeightFloor, packLabel, packStockStatus, percentage, productImages, sellable, stockStatusTone, stockUsed, weightPack, weightPrice } from '../../services/commerce'
 import { money } from '../../utils/format'
+import { customerReturnPath, joinRoute } from '../../services/tenantUrls'
 import type { Category, Product } from '../../types/domain'
 
 const categoryIcons = [Wheat, Droplet, Milk, Cookie, Bean, Coffee, Package, SprayCan]
@@ -33,9 +34,15 @@ function useCatalog() {
   const recentlyAdded = [...products].reverse().sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
   return { tenant, categories, products, bestSelling, recentlyAdded, base }
 }
-function CategoryCards({ categories, base }: { categories: Category[]; base: string }) {
+function CategoryCards({ categories, base, showAll = false }: { categories: Category[]; base: string; showAll?: boolean }) {
+  const t = useTranslation()
   const { name } = useCatalogText()
-  return <div className="category-grid">{categories.map((item, index) => {
+  return <div className={'category-grid' + (showAll ? ' category-grid-with-all' : '')}>
+  {showAll && <Link className="category-card" to={joinRoute(base)}>
+    <span className="category-icon cement"><ShoppingBasket size={27} strokeWidth={1.6} aria-hidden="true"/></span>
+    <strong>{t("All")}</strong>
+  </Link>}
+  {categories.map((item, index) => {
     const Icon = categoryIcons[index % categoryIcons.length]
     return <Link className="category-card" key={item.id} to={base + '/category/' + item.id}><span className={'category-icon ' + tones[index % tones.length]}><StoredImage reference={item.image ?? ''} alt="" fallback={<Icon size={27} strokeWidth={1.6}/>}/></span><strong>{name(item)}</strong></Link>
   })}</div>
@@ -65,7 +72,8 @@ export function Home() {
 export function CategoryListing() {
   const t = useTranslation()
   const { categories, base } = useCatalog()
-  return <><PageHead title={t("Shop by category")}/>{categories.length ? <CategoryCards categories={categories} base={base}/> : <Empty title={t("No categories yet")}/>}</>
+  return <><PageHead title={t("Shop by category")}/><CategoryCards categories={categories} base={base} showAll/>
+    {!categories.length && <Empty title={t("No categories yet")}/>}</>
 }
 
 function matchesCategory(product: Product, category: string) {
@@ -77,18 +85,46 @@ export function Listing({ offers = false }: { offers?: boolean }) {
   return <ProductListing key={categoryId ?? (offers ? 'offers' : 'all')} categoryId={categoryId} offers={offers}/>
 }
 
+function FilterMenu({ label, value, options, change }: {
+  label: string; value: string; options: [string, string][]; change: (value: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const selected = options.find(([key]) => key === value) ?? options[0]
+  const close = () => { setOpen(false); trigger.current?.focus() }
+  return <div className="catalog-filter-select" onBlur={event => {
+    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+  }} onKeyDown={event => {
+    if (event.key === 'Escape' && open) { event.preventDefault(); close() }
+  }}>
+    <button type="button" ref={trigger} className="catalog-filter-trigger" aria-label={label}
+      aria-expanded={open} aria-controls={open ? id : undefined} aria-describedby={id + '-value'} onClick={() => setOpen(!open)}>
+      <span id={id + '-value'}>{selected[1]}</span><ChevronDown size={16} aria-hidden="true"/>
+    </button>
+    {open && <div id={id} className="catalog-filter-options" role="group" aria-label={label}>
+      {options.map(([key, text]) => <button key={key} type="button" aria-pressed={key === selected[0]}
+        onClick={() => { change(key); close() }}>
+        <span>{text}</span>{key === selected[0] && <Check size={16} aria-hidden="true"/>}
+      </button>)}
+    </div>}
+  </div>
+}
+
 function ProductListing({ categoryId, offers }: { categoryId?: string; offers: boolean }) {
   const t = useTranslation()
   const { name, description, subcategory } = useCatalogText()
   const { products, categories, bestSelling, recentlyAdded, base } = useCatalog()
   const [params, setParams] = useSearchParams()
-  const [brand, setBrand] = useState('')
-  const [stock, setStock] = useState('')
-  const [sort, setSort] = useState('')
-  const [minimum, setMinimum] = useState('')
-  const [maximum, setMaximum] = useState('')
-  const [discount, setDiscount] = useState('')
-  const [page, setPage] = useState(1)
+  const [filtersOpen, setFiltersOpen] = useState(!categoryId)
+  const filtersId = useId()
+  const brand = params.get('brand') ?? ''
+  const stock = params.get('stock') ?? ''
+  const sort = params.get('sort') ?? ''
+  const minimum = params.get('min') ?? ''
+  const maximum = params.get('max') ?? ''
+  const discount = params.get('discount') ?? ''
+  const page = Math.max(1, Math.trunc(Number(params.get('page'))) || 1)
   const query = params.get('q') ?? ''
   const category = categoryId ?? params.get('category') ?? ''
   const selected = categories.find(item => item.id === category)
@@ -96,11 +132,21 @@ function ProductListing({ categoryId, offers }: { categoryId?: string; offers: b
   const collection = params.get('collection')
   const catalog = collection === 'best' ? bestSelling : collection === 'recent' ? recentlyAdded : products
   const brands = [...new Set(catalog.filter(item => matchesCategory(item, category)).map(item => item.brand))].sort()
+  const filterKeys = ['q', ...(categoryId ? [] : ['category']), 'brand', 'stock', 'sort', 'min', 'max', 'discount']
+  const hasFilters = filterKeys.some(key => Boolean(params.get(key)))
+  const invalidRange = minimum !== '' && maximum !== '' && Number(minimum) > Number(maximum)
   const onParam = (key: string, value: string) => {
     const next = new URLSearchParams(params)
+    if (key !== 'page') next.delete('page')
+    if (key === 'category') next.delete('brand')
     if (value) next.set(key, value)
     else next.delete(key)
-    setParams(next, { replace: true }); setPage(1)
+    setParams(next, { replace: true })
+  }
+  const clearFilters = () => {
+    const next = new URLSearchParams(params)
+    for (const key of [...filterKeys, 'page']) next.delete(key)
+    setParams(next, { replace: true })
   }
   const scoped = catalog.filter(item => matchesCategory(item, category) && (!brand || item.brand === brand) &&
     (!featured || item.featured) && [item.name, name(item), item.brand, t(item.brand), item.description, description(item), item.subcategory, subcategory(categories.find(entry => entry.id === item.categoryId), item.subcategory)].join(' ').toLowerCase().includes(query.toLowerCase()))
@@ -119,18 +165,45 @@ function ProductListing({ categoryId, offers }: { categoryId?: string; offers: b
   const current = Math.min(page, Math.max(1, Math.ceil(rows.length / size)))
   if (categoryId && !selected) return <Empty title={t("Category unavailable")}><Link className="btn primary" to={base + '/categories'}>{t("Browse categories")}</Link></Empty>
   return <><PageHead title={offers ? t("Special offers") : (selected && name(selected)) ?? (query ? 'Search results' : featured ? 'Featured products' : collection === 'best' ? 'Best-selling products' : collection === 'recent' ? 'Recently added' : 'All groceries')} detail={t(rows.length === 1 ? '{count} product' : '{count} products', { count: rows.length })}/>
-    <section className="panel listing-filters" aria-label={t("Product filters")}><div className="toolbar">
-      <input aria-label={t("Search products")} placeholder={t('Search products…')} value={query} onChange={event => onParam('q', event.target.value)}/>
-      {!categoryId && <select aria-label={t("Category")} value={category} onChange={event => { setBrand(''); onParam('category', event.target.value) }}><option value="">{t("All categories")}</option>{categories.map(item => <option value={item.id} key={item.id}>{name(item)}</option>)}</select>}
-      <select aria-label={t("Brand")} value={brand} onChange={event => { setBrand(event.target.value); setPage(1) }}><option value="">{t("All brands")}</option>{brands.map(item => <option value={item} key={item}>{t(item)}</option>)}</select>
-      <select aria-label={t("Availability")} value={stock} onChange={event => { setStock(event.target.value); setPage(1) }}><option value="">{t("Any availability")}</option><option value="stock">{t("In stock")}</option><option value="out">{t("Out of stock")}</option></select>
-      <select aria-label={t("Minimum discount")} value={discount} onChange={event => { setDiscount(event.target.value); setPage(1) }}><option value="">{t("Any discount")}</option><option value="10">{t("10% or more")}</option><option value="20">{t("20% or more")}</option><option value="30">{t("30% or more")}</option></select>
-      <select aria-label={t("Sort products")} value={sort} onChange={event => { setSort(event.target.value); setPage(1) }}><option value="">{t("Recommended")}</option><option value="low">{t("Price low to high")}</option><option value="high">{t("Price high to low")}</option><option value="name">{t('Name A–Z')}</option></select>
-      <input className="price-filter" aria-label={t("Minimum price")} type="number" min="0" placeholder={t('Min ₹')} value={minimum} onChange={event => { setMinimum(event.target.value); setPage(1) }}/>
-      <input className="price-filter" aria-label={t("Maximum price")} type="number" min="0" placeholder={t('Max ₹')} value={maximum} onChange={event => { setMaximum(event.target.value); setPage(1) }}/>
-    </div></section>
+    <section className="panel listing-filters" aria-label={t("Product filters")}>
+      <div className="between listing-filter-heading"><h2><SlidersHorizontal size={18} aria-hidden="true"/>{t("Product filters")}</h2>
+        <div className="row">
+          {hasFilters && <button type="button" className="link-btn" onClick={clearFilters}>{t("Clear filters")}</button>}
+          <button type="button" className="btn secondary listing-filter-toggle" aria-label={t(filtersOpen ? "Hide filters" : "Show filters")}
+            aria-expanded={filtersOpen} aria-controls={filtersId} onClick={() => setFiltersOpen(!filtersOpen)}>
+            <ChevronDown size={18} aria-hidden="true"/>
+          </button>
+        </div>
+      </div>
+      <div id={filtersId} className="listing-filter-body" hidden={!filtersOpen}>
+      <div className="listing-search-sort">
+        <div className="listing-search"><Search size={18} aria-hidden="true"/><input type="search" aria-label={t("Search products")} placeholder={t('Search products…')} value={query} onChange={event => onParam('q', event.target.value)}/></div>
+        <div className="listing-sort"><span>{t("Sort by")}</span><FilterMenu label={t("Sort products")} value={sort} change={value => onParam('sort', value)}
+          options={[[ '', t("Recommended") ], [ 'low', t("Price low to high") ], [ 'high', t("Price high to low") ], [ 'name', t("Name A–Z") ]]}/></div>
+      </div>
+      <div className="listing-filter-grid">
+        {!categoryId && <div className="field"><span>{t("Category")}</span><FilterMenu label={t("Category")} value={category}
+          change={value => onParam('category', value)} options={[[ '', t("All categories") ], ...categories.map((item): [string, string] => [item.id, name(item)])]}/></div>}
+        <div className="field"><span>{t("Brand")}</span><FilterMenu label={t("Brand")} value={brand}
+          change={value => onParam('brand', value)} options={[[ '', t("All brands") ], ...brands.map((item): [string, string] => [item, t(item)])]}/></div>
+        <div className="field"><span>{t("Availability")}</span><FilterMenu label={t("Availability")} value={stock}
+          change={value => onParam('stock', value)} options={[[ '', t("Any availability") ], [ 'stock', t("In stock") ], [ 'out', t("Out of stock") ]]}/></div>
+        <fieldset className="listing-filter-group"><legend>{t("Price range")}</legend>
+          <div className="listing-price-range">
+            <input aria-label={t("Minimum price")} aria-invalid={invalidRange} type="number" min="0" placeholder={t('Min ₹')} value={minimum} onChange={event => onParam('min', event.target.value)}/>
+            <input aria-label={t("Maximum price")} aria-invalid={invalidRange} type="number" min="0" placeholder={t('Max ₹')} value={maximum} onChange={event => onParam('max', event.target.value)}/>
+          </div>
+          {invalidRange && <p className="field-error" role="status">{t("Maximum price must be at least the minimum price.")}</p>}
+        </fieldset>
+      </div>
+      <fieldset className="listing-filter-group listing-discounts"><legend>{t("Minimum discount")}</legend><div className="row">
+        {['', '10', '20', '30'].map(value => <button key={value} type="button" aria-pressed={discount === value}
+          onClick={() => onParam('discount', value)}>{t(value ? '{percent}% or more' : 'Any discount', { percent: value })}</button>)}
+      </div></fieldset>
+      </div>
+    </section>
     {rows.length ? <div className="product-grid">{rows.slice((current - 1) * size, current * size).map(({ item, variant, qualifying }) => <ProductCard key={item.id + ':' + variant.id} product={item} variant={variant} packs={qualifying}/>)}</div> : <Empty title={t("No products found")} detail={t("Try another search or change your filters.")}/>}
-    <Pager page={current} size={size} count={rows.length} setPage={setPage}/>
+    <Pager page={current} size={size} count={rows.length} setPage={next => onParam('page', next === 1 ? '' : String(next))}/>
   </>
 }
 
@@ -155,6 +228,8 @@ export function ProductDetails() {
   return <ProductPanel key={product.id + (params.get('pack') ?? '')} product={product} pack={params.get('pack')} related={products.filter(item => item.id !== product.id && item.categoryId === product.categoryId).slice(0, 5)}/>
 }
 function ProductPanel({ product, related, pack }: { product: Product; related: Product[]; pack: string | null }) {
+  const site = useTenantSite()
+  const { state } = useLocation()
   const t = useTranslation()
   const { name, description } = useCatalogText()
   const tenant = useTenant()
@@ -186,7 +261,10 @@ function ProductPanel({ product, related, pack }: { product: Product; related: P
   const pricedWeight = twoKilos ? 2000 : weight
   const shownPrice = pricedWeight === undefined ? variant : { ...variant, price: weightPrice(variant.price, pricedWeight), mrp: weightPrice(variant.mrp, pricedWeight) }
   const buy = (destination: 'shop' | 'checkout') => add(product.id, variant.id, weight === undefined ? packQuantity : 1, destination, weight)
-  return <><Link className="text-link breadcrumb" to={base + '/products'}>{t("All groceries")}</Link><section className="product-detail panel">
+  const from = customerReturnPath(site, state?.productFrom)
+  return <><Link className="btn secondary breadcrumb" to={from ?? base + '/products'} replace>
+    <ArrowLeft size={16} aria-hidden="true"/>{t(from ? "Back" : "Back to all groceries")}
+  </Link><section className="product-detail panel">
     <div><ProductImage product={product} reference={images[image] ?? images[0]} className="detail-media"/>
       {images.length > 1 && <div className="row gallery">{images.map((reference, index) => <button type="button" key={reference} aria-label={t('Show product image {number}', { number: index + 1 })} aria-pressed={image === index} className="btn secondary" onClick={() => setImage(index)}><StoredImage reference={reference} alt=""/></button>)}</div>}
     </div><div><p className="muted">{t(product.brand)}</p><div className="between"><h1>{name(product)}</h1><WishlistButton product={product}/></div>
@@ -196,8 +274,9 @@ function ProductPanel({ product, related, pack }: { product: Product; related: P
       </a>}
       <p>{description(product)}</p>
       {!custom && <div className="row"><PackPrice variant={shownPrice}/>{percentage(shownPrice) > 0 && <Badge>{t('{percent}% off', { percent: percentage(shownPrice) })}</Badge>}</div>}
-      <label className="field"><span>{t("Pack size")}</span><select value={id} onChange={event => { setId(event.target.value); setQuantity(product.min) }}>{variants.map(item => <option key={item.id} value={item.id}>{t(packLabel(item))}</option>)}
+      {variants.length > 1 || loose ? <label className="field"><span>{t("Pack size")}</span><select value={id} onChange={event => { setId(event.target.value); setQuantity(product.min) }}>{variants.map(item => <option key={item.id} value={item.id}>{t(packLabel(item))}</option>)}
         {offerTwoKilos && <option value="two-kilos">{t("2 Kg")}</option>}{loose && <option value="custom">{t("Custom weight")}</option>}</select></label>
+        : <p className="muted">{t(packLabel(variant))}</p>}
       {custom ? <><label className="field"><span>{t("Weight in grams")}</span><input type="number" min={minimum} max={maxWeight} step={1} value={grams} placeholder={String(minimum)}
         onChange={event => setGrams(event.target.value)} aria-invalid={grams !== '' && !valid} aria-describedby="weight-details"/></label>
         <p className="muted" id="weight-details">{t('Minimum {grams} g · {price} per Kg', { grams: minimum, price: money(variant.price) })}</p>

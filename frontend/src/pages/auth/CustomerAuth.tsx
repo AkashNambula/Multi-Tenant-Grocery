@@ -84,9 +84,11 @@ export function CustomerAuth() {
           const customer = await customerSignIn(db, tenant.id, values.identifier, values.password)
           if (!customer) return 'Email, mobile number or password is incorrect.'
           return finish(customer, values.remember)
-        }}>{hasDemoAccount && <button type="button" className="link-btn wide" onClick={() => setHelp(true)}>{t("Demo account access")}</button>}</DataForm>}
-        <div className="customer-auth-switch row"><Link className="text-link" state={location.state} replace={!!checkoutDraft} to={base + (registering ? '/login' : '/login?mode=register')}>{registering ? t("Already registered? Sign in") : t("New customer? Create an account")}</Link>
-          {!registering && <Link className="text-link" to={base + '/forgot-password'} state={location.state}>{t('Forgot password?')}</Link>}</div>
+        }}><div className="wide row customer-auth-help">
+          {hasDemoAccount && <button type="button" className="link-btn" onClick={() => setHelp(true)}>{t("Demo account access")}</button>}
+          <Link className="text-link customer-auth-recovery" to={base + '/forgot-password'} state={location.state}>{t('Forgot password?')}</Link>
+        </div></DataForm>}
+        <div className="customer-auth-switch"><Link className="text-link" state={location.state} replace={!!checkoutDraft} to={base + (registering ? '/login' : '/login?mode=register')}>{registering ? t("Already registered? Sign in") : t("New customer? Create an account")}</Link></div>
         {help && <Dialog title={t("Demo account access")} close={() => setHelp(false)}><p>{t("Demo email")} <strong>{demoCustomer}</strong><br/>{t("Demo password")} <strong>{demoPassword}</strong></p></Dialog>}
       </div>
     </section>

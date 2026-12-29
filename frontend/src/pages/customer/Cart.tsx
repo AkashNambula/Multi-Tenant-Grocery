@@ -44,6 +44,7 @@ function Totals({ totals, coupon, children }: { totals: ReturnType<typeof summar
 }
 
 export function Cart() {
+  const { pathname, search, hash } = useLocation()
   const t = useTranslation()
   const { name } = useCatalogText()
   const { tenant, db, customer, cart, totals, base, problem } = useCart()
@@ -60,14 +61,17 @@ export function Cart() {
       const found = resolveLine(db, tenant.id, line)
       const error = validateLine(db, tenant.id, line, cart)
       const weighted = line.weightGrams !== undefined
+      const packs = found ? availableVariants(found.product) : []
       return <div className="cart-line" key={lineKey(line)}>
-        <div><strong>{found ? <Link className="text-link" to={base + '/product/' + line.productId}>{name(found.product)}</Link> : t("Unavailable item")}</strong>
+        <div><strong>{found ? <Link className="text-link" to={base + '/product/' + line.productId}
+          state={{ productFrom: pathname + search + hash }}>{name(found.product)}</Link> : t("Unavailable item")}</strong>
         {weighted && <p className="muted">{t(weightLabel(line.weightGrams!))}</p>}
-        {found && !weighted && <><select aria-label={t('Pack for {name}', { name: name(found.product) })} value={line.variantId} onChange={event => {
+        {found && !weighted && <>{packs.length > 1 || (found.variant.archived && packs.length > 0) ? <select aria-label={t('Pack for {name}', { name: name(found.product) })} value={line.variantId} onChange={event => {
           const next = found.product.variants.find(item => item.id === event.target.value)
           if (next) edit(line, { ...line, variantId: next.id })
         }}>{found.variant.archived && <option value={found.variant.id} disabled>{t(packLabel(found.variant))} · {t('Unavailable')}</option>}
-          {availableVariants(found.product).map(item => <option key={item.id} value={item.id}>{t(packLabel(item))} · {money(item.price)}</option>)}</select>
+          {packs.map(item => <option key={item.id} value={item.id}>{t(packLabel(item))} · {money(item.price)}</option>)}</select> :
+          <p className="muted">{t(packLabel(found.variant))} · {money(found.variant.price)}</p>}
         <p className="muted">{t('{count} available', { count: Math.floor(customerStock(found.variant)) })}</p></>}
         {error && <Problem>{error}</Problem>}</div>
         <div className="row">{!weighted && <div className="stepper"><button aria-label={t("Decrease quantity")} disabled={!found || !customerStock(found.variant) || line.quantity <= found.product.min} onClick={() => edit(line, { ...line, quantity: Math.min(line.quantity - 1, Math.floor(customerStock(found!.variant)), found!.product.max) })}><Minus size={15}/></button>

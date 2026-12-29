@@ -1,6 +1,6 @@
 import { useCatalogText, useTranslation } from '../common/Language'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { ArrowRight, ChevronLeft, ChevronRight, ShoppingBasket } from 'lucide-react'
 import { availableVariants, packLabel, percentage } from '../../services/commerce'
 import type { Product, Tenant, Variant } from '../../types/domain'
@@ -38,6 +38,7 @@ export function StoreHero({ tenant, base, offers, bestSelling }: {
 }) {
   const t = useTranslation()
   const { name } = useCatalogText()
+  const { pathname, search, hash } = useLocation()
   const promotions = getPromotions(offers, bestSelling)
   const labels = [t('Shop groceries'), ...promotions.map(({ product }) => name(product))]
   const count = labels.length
@@ -64,7 +65,8 @@ export function StoreHero({ tenant, base, offers, bestSelling }: {
         const discount = percentage(variant)
         return <Link key={product.id} className={'hero hero-slide hero-promotion hero-' + kind}
           inert={current !== position + 1}
-          to={base + '/product/' + product.id + '?pack=' + encodeURIComponent(variant.id)}>
+          to={base + '/product/' + product.id + '?pack=' + encodeURIComponent(variant.id)}
+          state={{ productFrom: pathname + search + hash }}>
           <div className="hero-copy">
             <p className="hero-label">{kind === 'offer' ? t("Special offer") : t("Best seller")}</p>
             <h1>{name(product)}</h1>

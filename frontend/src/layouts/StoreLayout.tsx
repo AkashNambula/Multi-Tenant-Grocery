@@ -49,6 +49,10 @@ export function StoreLayout() {
   const categories = db.categories.filter(item => item.tenantId === tenant.id && item.active && !item.archived).sort((a, b) => a.sort - b.sort)
   const area = selectedAreas[tenant.id] ?? loadDeliveryArea(tenant.id)
   const count = (db.carts[cartKey(tenant.id, session?.id)] ?? []).reduce((sum, item) => sum + item.quantity, 0)
+  const phone = tenant.mobile.trim()
+  const email = tenant.email.trim()
+  const showPhone = phone && !/^900000010[0-2]$/.test(phone)
+  const showEmail = email && !/@(?:[^@]+\.)?(?:test|example|localhost|invalid)$|@example\.(?:com|net|org)$/i.test(email)
   return <div className="store-layout"><div className="store-top"><div className="shell between"><Link to={businessHref(site)}><Store size={14}/> {t("Switch store")}</Link>
     <button className="link-btn location-btn" onClick={() => setEditingLocation(true)}><MapPin size={15}/>{t(area) || t("Set delivery area")}</button>
     <div className="row store-language"><span>{tenant.available ? t(tenant.hours) : t("Temporarily closed for orders")}</span><LanguageSwitch/></div></div></div>
@@ -64,9 +68,13 @@ export function StoreLayout() {
       {categories.map(item => <Link key={item.id} to={base + '/category/' + item.id}>{name(item)}</Link>)}<Link className="offer-link" to={base + '/offers'}>{t("Offers")}</Link>
     </div></nav>
     <main className="shell store-main"><Outlet key={tenant.id} context={tenant}/></main>
-    {home && <footer className="store-footer"><div className="shell footer-grid"><div><strong>{name(tenant)}</strong><p>{t(tenant.address)}</p></div>
-      <div><strong>{t("Store information")}</strong><p>{t(tenant.hours)}<br/>{tenant.mobile}<br/><a href={'mailto:' + tenant.email}>{tenant.email}</a></p></div>
-      <div><strong>{t("Explore")}</strong><Link to={base + '/products'}>{t("All products")}</Link><Link to={base + '/my-orders'}>{t("My orders")}</Link><Link to={businessHref(site)}>{t("Switch store")}</Link></div>
+    {home && <footer className="store-footer"><div className="shell footer-grid">
+      <div><strong>{name(tenant)}</strong>{tenant.address.trim() && <p>{t(tenant.address)}</p>}</div>
+      {tenant.hours.trim() && <div><strong>{t("Store hours")}</strong><p>{t(tenant.hours)}</p></div>}
+      {(showPhone || showEmail) && <div><strong>{t("Contact details")}</strong>
+        {showPhone && <a href={'tel:' + phone}>{phone}</a>}
+        {showEmail && <a href={'mailto:' + email}>{email}</a>}
+      </div>}
     </div></footer>}
     {editingLocation && <Dialog title={t("Delivery area")} close={() => setEditingLocation(false)}>
       <DataForm schema={z.object({ area: required })} initial={{ area: deliversTo(tenant, area) ? area : '' }}

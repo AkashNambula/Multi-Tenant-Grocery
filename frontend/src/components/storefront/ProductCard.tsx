@@ -1,5 +1,5 @@
 import { useCatalogText, useTranslation } from '../common/Language'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useState } from 'react'
 import { Package, Plus } from 'lucide-react'
 import { Badge } from '../common/ui'
@@ -20,6 +20,7 @@ export function ProductImage({ product, reference = productImages(product)[0] ??
     fallback={<Package size={42} strokeWidth={1.2} aria-hidden="true"/>}/></div>
 }
 export function ProductCard({ product, variant: shownVariant, packs = availableVariants(product) }: { product: Product; variant?: Variant; packs?: Variant[] }) {
+  const { pathname, search, hash } = useLocation()
   const t = useTranslation()
   const { name } = useCatalogText()
   const tenant = useTenant()
@@ -36,11 +37,15 @@ export function ProductCard({ product, variant: shownVariant, packs = availableV
   const inBag = quantityInBag > 0
   const addQuantity = inBag ? 1 : product.min
   const productName = name(product)
+  const productLink = {
+    to: base + '/product/' + product.id + '?pack=' + encodeURIComponent(variant.id),
+    state: { productFrom: pathname + search + hash },
+  }
   return <article className="product-card">
     <WishlistButton product={product} className="card-wishlist"/>
-    <Link className="product-media" to={base + '/product/' + product.id + '?pack=' + encodeURIComponent(variant.id)} aria-label={t('View {name}', { name: name(product) })}><ProductImage product={product}/>
+    <Link className="product-media" {...productLink} aria-label={t('View {name}', { name: name(product) })}><ProductImage product={product}/>
     {discount > 0 && <Badge>{t('{percent}% off', { percent: discount })}</Badge>}</Link>
-    <div className="product-content"><p className="product-brand">{t(product.brand)}</p><Link className="product-name" to={base + '/product/' + product.id + '?pack=' + encodeURIComponent(variant.id)}>{name(product)}</Link>
+    <div className="product-content"><p className="product-brand">{t(product.brand)}</p><Link className="product-name" {...productLink}>{name(product)}</Link>
     {packs.length > 1 && <select className="card-packs" aria-label={t('Pack for {name}', { name: name(product) })} value={variant.id} onChange={event => setSelected(event.target.value)}>
       {packs.map(pack => <option key={pack.id} value={pack.id}>{t(packLabel(pack))}</option>)}
     </select>}

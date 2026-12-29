@@ -1,4 +1,4 @@
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useTenantSite } from '../../context/TenantSite'
 import { useSelector } from 'react-redux'
 import { useCatalogText, useTranslation } from '../../components/common/Language'
@@ -18,18 +18,11 @@ export function useShopping() {
   const key = cartKey(tenant.id, session?.id)
   const cart = useSelector((state: RootState) => state.db.carts[key] ?? emptyCart)
   const navigate = useNavigate()
-  const { pathname, search } = useLocation()
   const { customerBase: base } = useTenantSite()
   return {
     base, cart,
     add(productId: string, variantId: string, quantity: number, destination: Intent['destination'] = 'shop', weightGrams?: number) {
       const intent = { tenantId: tenant.id, productId, variantId, quantity, weightGrams, destination }
-      if (!session) {
-        const error = mockApi.rememberCartIntent({ ...intent, returnTo: pathname + search })
-        if (error) { toast(error, 'error'); return error }
-        navigate(base + '/login?mode=register')
-        return
-      }
       const error = mockApi.addToCart(session?.id, intent)
       if (error) { toast(error, 'error'); return error }
       if (destination === 'checkout') navigate(base + '/checkout')
