@@ -222,7 +222,7 @@ try {
   const highlights = page.getByRole('region', { name: 'Store highlights' })
   assert.equal(await highlights.getByRole('button', { name: /Show highlight/ }).count(), 4)
   const heroHeight = (await highlights.boundingBox()).height
-  await click('Pause highlights', highlights)
+  assert.equal(await highlights.getByRole('button', { name: /(?:Play|Pause) highlights/ }).count(), 0)
   await highlights.getByRole('button', { name: /Show highlight.*Whole Wheat Atta/ }).click()
   await heading('Whole Wheat Atta').waitFor()
   assert.equal((await highlights.boundingBox()).height, heroHeight)

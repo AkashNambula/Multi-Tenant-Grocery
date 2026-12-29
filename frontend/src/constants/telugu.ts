@@ -49,8 +49,6 @@ export const translations: Record<string, string> = {
   "Previous highlight": "మునుపటి ప్రత్యేకత",
   "Show highlight {number}: {name}": "ప్రత్యేకత {number} చూడండి: {name}",
   "Next highlight": "తదుపరి ప్రత్యేకత",
-  "Play highlights": "స్వయంచాలక మార్పును ప్రారంభించండి",
-  "Pause highlights": "స్వయంచాలక మార్పును ఆపండి",
   "View all": "అన్నీ చూడండి",
   "Shop by category": "వర్గాల వారీగా కొనండి",
   "No categories yet": "ఇంకా వర్గాలు లేవు",

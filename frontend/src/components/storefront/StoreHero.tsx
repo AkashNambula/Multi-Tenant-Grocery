@@ -1,7 +1,7 @@
 import { useCatalogText, useTranslation } from '../common/Language'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play, ShoppingBasket } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, ShoppingBasket } from 'lucide-react'
 import { availableVariants, packLabel, percentage } from '../../services/commerce'
 import type { Product, Tenant, Variant } from '../../types/domain'
 import { StoredImage } from '../common/StoredImage'
@@ -42,25 +42,11 @@ export function StoreHero({ tenant, base, offers, bestSelling }: {
   const labels = [t('Shop groceries'), ...promotions.map(({ product }) => name(product))]
   const count = labels.length
   const [index, setIndex] = useState(0)
-  const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const [hovered, setHovered] = useState(false)
-  const [focused, setFocused] = useState(false)
   const current = index < count ? index : 0
-  const rotating = count > 1 && !paused && !hovered && !focused
   const move = (step: number) => setIndex((current + step + count) % count)
 
-  useEffect(() => {
-    if (!rotating) return
-    const timer = window.setTimeout(() => setIndex((current + 1) % count), 4500)
-    return () => window.clearTimeout(timer)
-  }, [count, current, rotating])
-
-  return <section className="hero-carousel" aria-label={t("Store highlights")} aria-roledescription={count > 1 ? 'carousel' : undefined}
-    onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
-    <div className="hero-slides" aria-live={rotating ? 'off' : 'polite'}
-      onFocus={() => setFocused(true)} onBlur={event => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false)
-      }}>
+  return <section className="hero-carousel" aria-label={t("Store highlights")} aria-roledescription={count > 1 ? 'carousel' : undefined}>
+    <div className="hero-slides" aria-live="polite">
       <div className="hero hero-slide" inert={current !== 0}>
         <div className="hero-copy">
           <p className="hero-label">{t("Your neighbourhood grocery")}</p>
@@ -99,8 +85,6 @@ export function StoreHero({ tenant, base, offers, bestSelling }: {
         aria-label={t('Show highlight {number}: {name}', { number: position + 1, name: label })} aria-current={current === position ? 'true' : undefined}
         onClick={() => setIndex(position)}/>)}
       <button type="button" className="icon-btn" aria-label={t("Next highlight")} onClick={() => move(1)}><ChevronRight size={19}/></button>
-      <button type="button" className="icon-btn hero-pause" aria-label={paused ? t("Play highlights") : t("Pause highlights")}
-        onClick={() => setPaused(value => !value)}>{paused ? <Play size={16}/> : <Pause size={16}/>}</button>
     </div>}
   </section>
 }
