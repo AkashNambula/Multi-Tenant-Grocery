@@ -39,6 +39,7 @@ const CustomerPasswordReset = loadPage(PasswordReset, module => module.CustomerP
 const OrdersAdminOrderDetail = loadPage(Orders, module => module.AdminOrderDetail)
 const OverviewAdminCustomers = loadPage(Overview, module => module.AdminCustomers)
 const OverviewAdminOrders = loadPage(Overview, module => module.AdminOrders)
+const OverviewReports = loadPage(Overview, module => module.Reports)
 const OverviewOverview = loadPage(Overview, module => module.Overview)
 const ProductsAdminProducts = loadPage(Products, module => module.AdminProducts)
 const ProductsProductEditor = loadPage(Products, module => module.ProductEditor)
@@ -52,10 +53,12 @@ const StoreCatalogListing = loadPage(StoreCatalog, module => module.Listing)
 const StoreCatalogProductDetails = loadPage(StoreCatalog, module => module.ProductDetails)
 const StoreWishlist = loadPage(StoreCatalog, module => module.Wishlist)
 const StoresSettings = loadPage(Stores, module => module.Settings)
+const StoresPlatformReports = loadPage(Stores, module => module.PlatformReports)
 const StoresPlatformOverview = loadPage(Stores, module => module.PlatformOverview)
 const StoresBanners = loadPage(Stores, module => module.Banners)
 const StoresStoreDetails = loadPage(Stores, module => module.StoreDetails)
 const StoresStoreEditor = loadPage(Stores, module => module.StoreEditor)
+const PlatformStoreThemes = loadPage(() => import('../pages/super-admin/StoreThemes'), module => module.StoreThemes)
 const StoresStores = loadPage(Stores, module => module.Stores)
 
 function ShopHome() {
@@ -105,7 +108,8 @@ export function AppRoutes() {
       <Route path="shop-admins" element={<StoresStores admins/>}/>
       <Route path="customers/*" element={<StoreRecordsRestricted/>}/>
       <Route path="orders/*" element={<StoreRecordsRestricted/>}/>
-      <Route path="reports" element={<StoresPlatformOverview reports/>}/>
+      <Route path="reports" element={<StoresPlatformReports/>}/>
+      <Route path="themes" element={<PlatformStoreThemes/>}/>
       <Route path="settings" element={<StoresSettings platform/>}/>
     </Route></>}
     {application === 'shop-admin' && <>
@@ -120,17 +124,17 @@ export function AppRoutes() {
         <Route path="products/:productId/edit" element={<ProductsProductEditor/>}/>
       </Route>
       <Route element={<ShopModuleGuard module="categories"/>}><Route path="categories" element={<ShopCatalogCategories/>}/></Route>
-      <Route element={<ShopModuleGuard module="subcategories"/>}><Route path="subcategories" element={<ShopCatalogCategories subcategories/>}/></Route>
+      <Route path="subcategories" element={<Navigate to="../categories" replace/>}/>
       <Route element={<ShopModuleGuard module="inventory"/>}><Route path="inventory" element={<ShopCatalogInventory/>}/></Route>
       <Route element={<ShopModuleGuard module="orders"/>}>
         <Route path="orders" element={<OverviewAdminOrders/>}/>
         <Route path="orders/:orderId" element={<OrdersAdminOrderDetail/>}/>
       </Route>
       <Route element={<ShopModuleGuard module="customers"/>}><Route path="customers" element={<OverviewAdminCustomers/>}/></Route>
-      <Route element={<ShopModuleGuard module="offers"/>}><Route path="offers" element={<ProductsAdminProducts offers/>}/></Route>
+      <Route path="offers" element={<Navigate to="../products" replace/>}/>
       <Route element={<ShopModuleGuard module="coupons"/>}><Route path="coupons" element={<ShopAdminCoupons/>}/></Route>
       <Route element={<ShopModuleGuard module="banners"/>}><Route path="banners" element={<StoresBanners/>}/></Route>
-      <Route element={<ShopModuleGuard module="reports"/>}><Route path="reports" element={<OverviewOverview reports/>}/></Route>
+      <Route element={<ShopModuleGuard module="reports"/>}><Route path="reports" element={<OverviewReports/>}/></Route>
       <Route element={<ShopModuleGuard module="settings"/>}><Route path="settings" element={<StoresSettings/>}/></Route>
     </Route></>}
     {application === 'storefront' && <Route path={joinRoute(customerBase)} element={<StoreLayout/>}>

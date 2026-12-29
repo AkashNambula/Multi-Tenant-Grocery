@@ -125,7 +125,7 @@ export function createSeed(): Database {
       mobile: customer.mobile, address: customer.addresses[0], instructions: '', notes: '',
       items: [{ productId: product.id, variantId: variant.id, quantity, name: product.name, pack: variant.size + ' ' + variant.unit, price: variant.price, mrp: variant.mrp }],
       subtotal, discount: subtotal - merchandise, delivery, total: merchandise + delivery,
-      status: index < 2 ? 'Pending' : index === 2 ? 'Packing' : 'Delivered', payment: 'Cash on Delivery',
+      status: index < 2 ? 'Order received' : index === 2 ? 'Packed' : 'Delivered', payment: 'Cash on Delivery',
       date: new Date(Date.now() - index * 86400000 - tenantIndex * 3600000).toISOString(),
     }
   }))

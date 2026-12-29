@@ -7,7 +7,7 @@ import { StoredImage } from '../common/StoredImage'
 import { useShopping } from '../../features/cart/useShopping'
 import { WishlistButton } from './WishlistButton'
 import { useTenant } from '../../hooks/useApp'
-import { adjustStock, availableVariants, packLabel, percentage, productImages, stockUsed } from '../../services/commerce'
+import { adjustStock, availableVariants, customerStock, packLabel, packStockStatus, percentage, productImages, stockStatusTone, stockUsed } from '../../services/commerce'
 import type { Product, Variant } from '../../types/domain'
 import { money } from '../../utils/format'
 
@@ -25,14 +25,14 @@ export function ProductCard({ product, variant: shownVariant, packs = availableV
   const tenant = useTenant()
   const { base, cart, add } = useShopping()
   const [selected, setSelected] = useState('')
-  const variant = packs.find(item => item.id === selected) ?? shownVariant ?? packs.find(item => item.stock >= product.min) ?? packs[0]
+  const variant = packs.find(item => item.id === selected) ?? shownVariant ?? packs.find(item => customerStock(item) >= product.min) ?? packs[0]
   if (!variant) return null
   const discount = percentage(variant)
   const lines = cart.filter(line => line.productId === product.id && line.variantId === variant.id)
   const quantityInBag = lines.find(line => line.weightGrams === undefined)?.quantity ?? 0
   const used = lines.reduce((sum, line) => sum + stockUsed(line), 0)
-  const remaining = Math.max(0, Math.floor(adjustStock(Math.min(variant.stock, product.max), -used)))
-  const inStock = variant.stock >= product.min
+  const remaining = Math.max(0, Math.floor(adjustStock(Math.min(customerStock(variant), product.max), -used)))
+  const status = customerStock(variant) >= product.min ? packStockStatus(variant, product.low) : 'Out of stock'
   const inBag = quantityInBag > 0
   const addQuantity = inBag ? 1 : product.min
   const productName = name(product)
@@ -45,7 +45,7 @@ export function ProductCard({ product, variant: shownVariant, packs = availableV
       {packs.map(pack => <option key={pack.id} value={pack.id}>{t(packLabel(pack))}</option>)}
     </select>}
     {packs.length === 1 && <p className="muted product-pack">{t(packLabel(variant))}</p>}
-    <p className="product-stock" data-available={inStock}>{t(inStock ? 'In stock' : 'Out of stock')}</p>
+    <p className={'product-stock badge-' + stockStatusTone(status)}>{t(status)}</p>
     <div className="between product-bottom"><PackPrice variant={variant}/>
       <div className={inBag ? 'stepper card-quantity' : undefined}>
         {inBag && <span><strong>{quantityInBag}</strong><span className="sr-only"> {t('in your bag')}</span></span>}

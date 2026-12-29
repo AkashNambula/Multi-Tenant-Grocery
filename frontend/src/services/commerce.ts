@@ -2,8 +2,13 @@ import type { CartItem, Database, Intent, Order, Product, Tenant, Variant } from
 import { round } from '../utils/format'
 
 export const cartKey = (tenantId: string, customerId?: string) => tenantId + '::' + (customerId ?? 'guest')
-export const packLabel = (variant: Variant) => variant.size + ' ' + variant.unit
+export const packLabel = (variant: Pick<Variant, 'size' | 'unit'>) => variant.size + ' ' + variant.unit
 export const percentage = (variant: Variant) => variant.mrp ? Math.round((1 - variant.price / variant.mrp) * 100) : 0
+export const packStockStatus = (variant: Variant, low: number) =>
+  variant.stock === 0 ? 'Out of stock' : variant.stockOverride ?? (variant.stock <= low ? 'Low stock' : 'In stock')
+export const stockStatusTone = (status: NonNullable<Variant['stockOverride']>) =>
+  status === 'In stock' ? 'green' : status === 'Low stock' ? 'amber' : 'red'
+export const customerStock = (variant: Variant) => variant.stockOverride === 'Out of stock' ? 0 : variant.stock
 export const sellable = (db: Database, product: Product) =>
   product.active && !product.archived && db.categories.some(category => category.tenantId === product.tenantId && category.id === product.categoryId && category.active && !category.archived)
 export const availableVariants = (product: Product) => product.variants.filter(item => !item.archived)
@@ -36,7 +41,7 @@ export function validateLine(db: Database, tenantId: string, line: CartItem, car
   const { product, variant } = found
   const usedByOtherLines = cart.filter(item => item.productId === line.productId && item.variantId === line.variantId && !sameLine(item, line))
     .reduce((sum, item) => sum + stockUsed(item), 0)
-  const stock = adjustStock(variant.stock, -usedByOtherLines)
+  const stock = adjustStock(customerStock(variant), -usedByOtherLines)
   if (line.weightGrams !== undefined) {
     if (weightPack(product)?.id !== variant.id) return 'Custom weight is no longer available for this product.'
     const minimum = product.customWeightMinGrams!

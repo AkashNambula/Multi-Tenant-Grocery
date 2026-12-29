@@ -1,8 +1,15 @@
 import type { ShopModule } from '../constants/shopAccess'
+import type { StoreThemeId } from '../constants/storeThemes'
 
 export const units = ['Kg', 'Gram', 'Litre', 'Millilitre', 'Piece', 'Packet', 'Bottle', 'Box', 'Dozen'] as const
-export const statuses = ['Pending', 'Confirmed', 'Packing', 'Out for Delivery', 'Delivered', 'Cancelled'] as const
+export const statuses = ['Order received', 'Packed', 'Delivery partner assigned', 'Out for Delivery', 'Delivered', 'Delivery failed', 'Cancelled'] as const
 export type OrderStatus = typeof statuses[number]
+type SavedOrderStatus = OrderStatus | 'Pending' | 'Confirmed' | 'Packing'
+export function currentOrderStatus(status: SavedOrderStatus): OrderStatus {
+  if (status === 'Pending' || status === 'Confirmed') return 'Order received'
+  if (status === 'Packing') return 'Packed'
+  return status
+}
 export type Role = 'super-admin' | 'shop-admin' | 'customer'
 export type PasswordCredential = { salt: string; hash: string }
 export type Tenant = {
@@ -12,10 +19,12 @@ export type Tenant = {
   banner?: string; deliveryAreas?: string[]; adminEnabled?: boolean; adminRevision?: string
   nameTe?: string
   adminModules?: ShopModule[]; adminCredential?: PasswordCredential
+  theme?: StoreThemeId; previousTheme?: StoreThemeId
   createdAt?: string
 }
 export type Category = { id: string; tenantId: string; name: string; nameTe?: string; subcategories: string[]; subcategoriesTe?: string[]; active: boolean; sort: number; image?: string; archived?: boolean }
-export type Variant = { id: string; size: string; unit: typeof units[number]; mrp: number; price: number; stock: number; archived?: boolean }
+export const stockOverrides = ['In stock', 'Low stock', 'Out of stock'] as const
+export type Variant = { id: string; size: string; unit: typeof units[number]; mrp: number; price: number; stock: number; stockOverride?: typeof stockOverrides[number]; archived?: boolean }
 export type Product = {
   id: string; tenantId: string; name: string; description: string; brand: string; sku: string
   categoryId: string; subcategory: string; image: string; min: number; max: number; low: number
@@ -36,7 +45,7 @@ export type Order = {
   id: string; tenantId: string; customerId: string; name: string; mobile: string; address: Address
   instructions: string; notes: string; items: OrderItem[]; subtotal: number; discount: number
   coupon?: OrderCoupon
-  delivery: number; total: number; status: OrderStatus; payment: 'Cash on Delivery'; date: string
+  delivery: number; total: number; status: SavedOrderStatus; payment: 'Cash on Delivery'; date: string
 }
 export type ProductReview = {
   id: string; tenantId: string; productId: string; customerId: string; orderId: string

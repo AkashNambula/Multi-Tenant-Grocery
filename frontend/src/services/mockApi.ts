@@ -1,5 +1,6 @@
 import { store, transact } from '../store'
 import type { Address, CartItem, Category, Coupon, Customer, Database, Intent, Order, OrderCoupon, OrderStatus, PasswordCredential, Product, Session, Tenant, Variant } from '../types/domain'
+import { statuses, stockOverrides } from '../types/domain'
 import { makeId, round } from '../utils/format'
 import { addLine, adjustStock, cartKey, customWeightFloor, deliversTo, isKiloPack, packLabel, resolveLine, sameLine, stockUsed, summarize, validateLine, validStock, weightPack } from './commerce'
 import { addressSchema, amount, customerEmail, mobile, required } from '../validations/forms'
@@ -9,8 +10,14 @@ import { hasShopAccess } from '../constants/shopAccess'
 import { couponSchema, quoteCoupon } from './coupons'
 import { reviewSchema, type ReviewInput } from './reviews'
 import { validateStoreSlug } from './tenantResolver'
+import { previewProductImport } from './productImport'
+import { isStoreTheme, storeThemeId, type StoreThemeId } from '../constants/storeThemes'
 
 export { demoCustomer, demoPassword, superUsername } from '../constants/demo'
+const hasSuperAdminSession = () => {
+  const session = store.getState().sessions['super-admin']
+  return session?.role === 'super-admin' && session.id === superUsername
+}
 export const shopAdminTenant = (db: Database, session?: Session) => db.tenants.find(item =>
   session?.role === 'shop-admin' && item.id === session.tenantId && item.active && item.adminEnabled !== false &&
   item.username.toLowerCase() === session.id.toLowerCase() && item.adminRevision === session.accessRevision)
@@ -79,11 +86,13 @@ export const mockApi = {
     })
   },
   async saveTenant(tenant: Tenant, password?: string) {
+    if (!hasSuperAdminSession()) return 'Only Super Admin can manage stores.'
     let credential: PasswordCredential | undefined
     try {
       if (password) credential = await createCredential(password)
     } catch { return 'Password storage is unavailable. Open this app over HTTPS or localhost.' }
     return transact(db => {
+      if (!hasSuperAdminSession()) return 'Only Super Admin can manage stores.'
       const existing = db.tenants.find(item => item.id === tenant.id)
       if (existing && existing.slug !== tenant.slug) return 'The store slug cannot be changed after creation.'
       const slugProblem = validateStoreSlug(tenant.slug, db.tenants, tenant.id)
@@ -92,13 +101,34 @@ export const mockApi = {
       const index = db.tenants.findIndex(item => item.id === tenant.id)
       if (index < 0) {
         if (!credential) return 'Set a password for the new Shop Admin.'
-        db.tenants.push({ ...tenant, createdAt: new Date().toISOString(), adminCredential: credential })
+        if (tenant.theme !== undefined && !isStoreTheme(tenant.theme)) return 'Choose a valid store theme.'
+        db.tenants.push({ ...tenant, previousTheme: undefined, createdAt: new Date().toISOString(), adminCredential: credential })
       }
       else {
         const previous = db.tenants[index]
         const accessChanged = credential || previous.active !== tenant.active || (previous.adminEnabled !== false) !== (tenant.adminEnabled !== false) ||
           previous.username.toLowerCase() !== tenant.username.toLowerCase()
-        db.tenants[index] = { ...tenant, createdAt: previous.createdAt, adminCredential: credential ?? previous.adminCredential, adminRevision: accessChanged ? makeId() : previous.adminRevision }
+        db.tenants[index] = { ...tenant, theme: previous.theme, previousTheme: previous.previousTheme, createdAt: previous.createdAt,
+          adminCredential: credential ?? previous.adminCredential, adminRevision: accessChanged ? makeId() : previous.adminRevision }
+      }
+    })
+  },
+  changeStoreTheme(tenantId: string, expected: StoreThemeId, next: StoreThemeId | 'undo') {
+    return transact(db => {
+      if (!hasSuperAdminSession()) return 'Only Super Admin can manage store themes.'
+      const tenant = db.tenants.find(item => item.id === tenantId)
+      if (!tenant) return 'Store unavailable.'
+      const current = storeThemeId(tenant.theme)
+      if (expected !== current) return 'The theme changed in another tab. Refresh and try again.'
+      if (next === 'undo') {
+        if (!tenant.previousTheme || !isStoreTheme(tenant.previousTheme)) return 'There is no previous theme to restore.'
+        tenant.theme = tenant.previousTheme
+        delete tenant.previousTheme
+      } else {
+        if (!isStoreTheme(next)) return 'Choose a valid store theme.'
+        if (next === current) return
+        tenant.theme = next
+        tenant.previousTheme = current
       }
     })
   },
@@ -111,6 +141,20 @@ export const mockApi = {
       tenant.adminRevision = makeId()
     })
   },
+  importProducts(tenantId: string, csv: string) {
+    return transact(db => {
+      const tenant = shopAdminTenant(db, store.getState().sessions['shop-admin'])
+      if (tenant?.id !== tenantId || !hasShopAccess(tenant, 'products')) return 'You do not have access to manage products for this shop.'
+      const preview = previewProductImport(db, tenantId, csv)
+      if (!preview.rows) return preview.error
+      const invalid = preview.rows.find(row => row.errors.length)
+      if (invalid) return `Row ${invalid.row}: ${invalid.errors[0]}`
+      const createdAt = new Date().toISOString()
+      const products = preview.products.map(product => ({ ...product, tenantId, id: makeId(), createdAt,
+        variants: product.variants.map(variant => ({ ...variant, id: makeId() })) }))
+      db.products = [...products, ...db.products]
+    })
+  },
   saveProduct(product: Product, original?: Product) {
     return transact(db => {
       const grams = product.customWeightMinGrams
@@ -121,7 +165,7 @@ export const mockApi = {
       const category = db.categories.find(item => item.id === product.categoryId && item.tenantId === product.tenantId && !item.archived)
       if (!category) return 'Choose a category from this store.'
       if (product.subcategory && !category.subcategories.includes(product.subcategory)) return 'Choose a subcategory from the selected category.'
-      if (db.products.some(item => item.tenantId === product.tenantId && item.id !== product.id && item.sku.toLowerCase() === product.sku.toLowerCase())) return 'SKU already exists in this store.'
+      if (db.products.some(item => item.tenantId === product.tenantId && item.id !== product.id && item.sku.toLowerCase() === product.sku.toLowerCase())) return 'Product code already exists in this store.'
       const index = db.products.findIndex(item => item.tenantId === product.tenantId && item.id === product.id)
       if (index < 0) db.products.push({ ...product, createdAt: new Date().toISOString() })
       else {
@@ -132,16 +176,17 @@ export const mockApi = {
           const previous = existing.variants.find(item => item.id === variant.id)
           const opened = original?.variants.find(item => item.id === variant.id)
           if (!previous || !opened) { variants.push(variant); continue }
+          const stockOverride = variant.stockOverride === opened.stockOverride ? previous.stockOverride : variant.stockOverride
           if (previous.archived && !opened.archived) return 'A pack was archived. Reopen the product before editing it.'
           if (isKiloPack(previous) && !isKiloPack(variant) && (!Number.isInteger(previous.stock) || db.orders.some(order =>
             order.tenantId === product.tenantId && order.status !== 'Cancelled' && order.status !== 'Delivered' &&
             order.items.some(line => line.productId === product.id && line.variantId === variant.id && line.weightGrams !== undefined)))) {
             return 'Keep the 1 Kg pack size while it has loose stock or open weight orders. Add a separate pack instead.'
           }
-          if (variant.stock === opened.stock) { variants.push({ ...variant, stock: previous.stock }); continue }
+          if (variant.stock === opened.stock) { variants.push({ ...variant, stock: previous.stock, stockOverride }); continue }
           if (previous.stock !== opened.stock) return 'Stock changed while you were editing. Reopen the product before adjusting stock.'
           db.stock.unshift(stockEvent(product, variant, previous.stock, variant.stock, 'Product edited'))
-          variants.push(variant)
+          variants.push({ ...variant, stockOverride })
         }
         const removed = existing.variants.filter(item => !product.variants.some(variant => variant.id === item.id))
         db.products[index] = { ...product, createdAt: existing.createdAt, variants: [...variants, ...removed.map(item => ({ ...item, archived: true }))] }
@@ -153,14 +198,6 @@ export const mockApi = {
       const product = db.products.find(item => item.id === productId && item.tenantId === tenantId && !item.archived)
       if (!product) return 'Product unavailable.'
       product.active = active
-    })
-  },
-  updateOfferPrice(tenantId: string, productId: string, variantId: string, price: number) {
-    return transact(db => {
-      const found = resolveLine(db, tenantId, { productId, variantId, quantity: 1 })
-      if (!found || found.product.archived || found.variant.archived) return 'This pack is unavailable.'
-      if (!amount.safeParse(price).success || price > found.variant.mrp) return 'Enter a selling price between zero and MRP.'
-      found.variant.price = price
     })
   },
   saveStoreSettings(tenantId: string, settings: Partial<Pick<Tenant, 'name' | 'nameTe' | 'mobile' | 'email' | 'whatsapp' | 'address' | 'logo' | 'banner' | 'delivery' | 'minimum' | 'freeAbove' | 'hours' | 'available' | 'deliveryAreas'>>) {
@@ -201,6 +238,16 @@ export const mockApi = {
       if (!item) return 'Category unavailable.'
       item.archived = true
       item.active = false
+    })
+  },
+  updateStockStatus(tenantId: string, productId: string, variantId: string, status: Variant['stockOverride']) {
+    return transact(db => {
+      const tenant = shopAdminTenant(db, store.getState().sessions['shop-admin'])
+      if (!tenant || tenant.id !== tenantId || !hasShopAccess(tenant, 'inventory')) return 'You do not have access to manage inventory for this store.'
+      const found = resolveLine(db, tenantId, { productId, variantId, quantity: 1 })
+      if (!found || found.product.archived || found.variant.archived) return 'This pack is unavailable.'
+      if (status !== undefined && !stockOverrides.includes(status)) return 'Choose a valid stock status.'
+      found.variant.stockOverride = status
     })
   },
   updateStock(tenantId: string, productId: string, variantId: string, stock: number, reason: string) {
@@ -338,7 +385,7 @@ export const mockApi = {
         id, tenantId, customerId, name: details.name, mobile: details.mobile, address: details.address,
         instructions: details.instructions, notes: details.notes, items, subtotal, discount, delivery,
         coupon, total: round(total - (coupon?.amount ?? 0)),
-        status: 'Pending', payment: 'Cash on Delivery', date: new Date().toISOString(),
+        status: 'Order received', payment: 'Cash on Delivery', date: new Date().toISOString(),
       }
       for (const line of cart) {
         const found = resolveLine(db, tenantId, line)!
@@ -358,6 +405,7 @@ export const mockApi = {
       if (!tenant || tenant.id !== tenantId || !hasShopAccess(tenant, 'orders')) return 'You do not have access to update orders for this store.'
       const order = db.orders.find(item => item.tenantId === tenantId && item.id === orderId)
       if (!order) return 'This order is unavailable.'
+      if (!statuses.includes(status)) return 'Choose a valid order status.'
       if (order.status === status) return
       if (order.status === 'Cancelled' || order.status === 'Delivered') return 'This order is already closed.'
       if (status === 'Cancelled') {

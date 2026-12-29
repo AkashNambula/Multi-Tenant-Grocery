@@ -17,8 +17,10 @@ import { hasShopAccess, shopModules, type ShopModule } from '../../constants/sho
 import { useTenantSite } from '../../context/TenantSite'
 import { joinRoute, storeUrls, tenantHref } from '../../services/tenantUrls'
 import { suggestStoreSlug, validateStoreSlug } from '../../services/tenantResolver'
+import { StoreThemePicker, ThemeActions } from '../../components/forms/StoreThemePicker'
+import { defaultStoreTheme, storeThemeId, storeThemes, type StoreThemeId } from '../../constants/storeThemes'
 
-export function PlatformOverview({ reports = false }: { reports?: boolean }) {
+export function PlatformOverview() {
   const { superBase } = useTenantSite()
   const { tenants } = useDb()
   const active = tenants.filter(tenant => tenant.active).length
@@ -28,18 +30,51 @@ export function PlatformOverview({ reports = false }: { reports?: boolean }) {
     { label: 'Inactive stores', value: tenants.length - active, Icon: CirclePause },
     { label: 'Shop Admins with sign-in access', value: tenants.filter(tenant => tenant.active && tenant.adminEnabled !== false).length, Icon: Users },
   ]
-  return <><PageHead title={reports ? 'Reports' : 'Dashboard'} detail="Store setup and Shop Admin access."/>
-    <div className="stats-grid">{stats.map(({ label, value, Icon }) =>
+  return <><PageHead title="Dashboard" detail="Store network and Shop Admin access."/><section className="workspace-banner"><div><p>Platform operations</p><h2>Store network</h2></div><Link className="btn secondary" to={joinRoute(superBase, 'stores/create')}>Create store</Link></section>
+    <div className="stats-grid workspace-stats">{stats.map(({ label, value, Icon }) =>
       <article className="stat" key={label}><div className="stat-icon"><Icon size={19}/></div><span>{label}</span><strong>{value}</strong></article>,
     )}</div>
-    <section className="panel"><div className="between"><h2>{reports ? 'Store account status' : 'Recent stores'}</h2><Link className="text-link" to={joinRoute(superBase, 'stores')}>Manage stores</Link></div>
-      <Table rows={(reports ? [...tenants] : tenants.slice(-5)).reverse()} getKey={tenant => tenant.id} empty="No stores yet" columns={[
+    <section className="panel"><div className="between"><h2>Recent stores</h2><Link className="text-link" to={joinRoute(superBase, 'stores')}>Manage stores</Link></div>
+      <Table rows={tenants.slice(-5).reverse()} getKey={tenant => tenant.id} empty="No stores yet" columns={[
         { title: 'Store', cell: tenant => <Link className="text-link" to={joinRoute(superBase, 'stores/' + tenant.id)}>{tenant.name}</Link> },
         { title: 'Status', cell: tenant => <Badge tone={tenant.active ? 'green' : 'gray'}>{tenant.active ? 'Active' : 'Inactive'}</Badge> },
         { title: 'Shop Admin', cell: tenant => tenant.username },
         { title: 'Sign-in access', cell: tenant => tenant.active && tenant.adminEnabled !== false ? 'Enabled' : 'Disabled' },
       ]}/>
     </section></>
+}
+
+export function PlatformReports() {
+  const { superBase } = useTenantSite()
+  const { tenants } = useDb()
+  const [filter, setFilter] = useState('all')
+  const active = tenants.filter(tenant => tenant.active)
+  const stores = filter === 'all' ? tenants : tenants.filter(tenant => tenant.active === (filter === 'active'))
+  const coverage = shopModules.map(module => ({
+    ...module, count: active.filter(tenant => tenant.adminEnabled !== false && hasShopAccess(tenant, module.key)).length,
+  })).sort((a, b) => b.count - a.count)
+  return <><PageHead title="Reports" detail="Store readiness and Shop Admin module access."/>
+    <div className="workspace-grid report-grid">
+      <section className="panel workspace-panel"><h2>Store directory report</h2>
+        <div className="toolbar"><select aria-label="Store status" value={filter} onChange={event => setFilter(event.target.value)}>
+          <option value="all">All stores</option><option value="active">Active stores</option><option value="inactive">Inactive stores</option>
+        </select></div>
+        <Table rows={stores} getKey={tenant => tenant.id} empty="No matching stores" columns={[
+          { title: 'Store', cell: tenant => <Link className="text-link" to={joinRoute(superBase, 'stores/' + tenant.id)}>{tenant.name}</Link> },
+          { title: 'Storefront', cell: tenant => <Badge tone={tenant.active ? 'green' : 'gray'}>{tenant.active ? 'Active' : 'Inactive'}</Badge> },
+          { title: 'Taking orders', cell: tenant => tenant.active && tenant.available ? 'Yes' : 'No' },
+          { title: 'Admin sign-in', cell: tenant => tenant.active && tenant.adminEnabled !== false ? 'Enabled' : 'Disabled' },
+          { title: 'Tabs granted', cell: tenant => shopModules.filter(module => hasShopAccess(tenant, module.key)).length },
+        ]}/>
+      </section>
+      <section className="panel workspace-panel"><h2>Module access across active stores</h2>
+        {active.length ? <ul className="workspace-list report-breakdown">{coverage.map(({ key, label, count }) =>
+          <li key={key}><div className="between"><span>{label}</span><strong>{count} / {active.length}</strong></div>
+            <progress value={count} max={active.length} aria-label={label}/></li>,
+        )}</ul> : <Empty title="No active stores"/>}
+      </section>
+    </div>
+  </>
 }
 
 export function Stores({ admins = false }: { admins?: boolean }) {
@@ -112,6 +147,9 @@ function StoreForm({ tenant }: { tenant?: Tenant }) {
   const [slug, setSlug] = useState(tenant?.slug ?? '')
   const [logo, setLogo] = useState(tenant?.logo ?? '')
   const [banner, setBanner] = useState(tenant?.banner ?? '')
+  const [theme, setTheme] = useState<StoreThemeId>(defaultStoreTheme)
+  const [themeDraft, setThemeDraft] = useState(theme)
+  const [previousTheme, setPreviousTheme] = useState<StoreThemeId>()
   const [modules, setModules] = useState<ShopModule[]>(() =>
     tenant ? shopModules.filter(module => hasShopAccess(tenant, module.key)).map(module => module.key) : [])
   const { name, owner, mobile, email, whatsapp, address, username, active, adminEnabled = true } = tenant ?? initialTenant
@@ -125,7 +163,9 @@ function StoreForm({ tenant }: { tenant?: Tenant }) {
   const fields = [...storeFields.map(field => field.name === 'slug' ? { ...field, disabled: !!tenant, hint: slugHint } : field),
     { name: 'adminPassword', label: tenant ? 'New Shop Admin password (optional)' : 'Shop Admin password', type: 'password' as const,
       autoComplete: 'new-password', hint: 'Use a fictional password for this demo.' }]
-  return <><PageHead title={tenant ? 'Edit store' : 'Create store'} detail="Configure store identity and assign Shop Admin access."/><section className="panel editor-panel">
+  return <><PageHead title={tenant ? 'Edit store' : 'Create store'} detail="Configure store identity and assign Shop Admin access.">
+    <Link className="btn secondary" to={joinRoute(site.superBase, tenant ? 'stores/' + tenant.id : 'stores')}>Cancel</Link>
+  </PageHead><section className="panel editor-panel">
     <DataForm schema={editorSchema} initial={{ name, slug, owner, mobile, email, whatsapp, address, username, active, adminEnabled, adminPassword: '' }} fields={fields}
       onFieldChange={(field, value, setValue) => {
         if (field === 'slug') { setManualSlug(true); setSlug(value) }
@@ -135,13 +175,25 @@ function StoreForm({ tenant }: { tenant?: Tenant }) {
           setSlug(next)
         }
       }} label={tenant ? 'Save changes' : 'Create store'} submit={async ({ adminPassword, ...values }) => {
-      const item = { ...(tenant ?? initialTenant), ...values, id: tenant?.id ?? makeId(), logo, banner, adminModules: modules }
+      if (!tenant && themeDraft !== theme) return 'Save or cancel the theme preview before creating the store.'
+      const item = { ...(tenant ?? initialTenant), ...values, id: tenant?.id ?? makeId(), logo, banner, adminModules: modules, theme: tenant ? tenant.theme : theme }
       const problem = await mockApi.saveTenant(item, adminPassword)
       if (problem) return problem
       toast(tenant ? 'Store updated' : 'Store created')
       navigate(joinRoute(site.superBase, 'stores/' + item.id), { state: { created: !tenant } })
     }}>
       {slug && (slugProblem ? <div className="wide"><Problem>{slugProblem}</Problem></div> : <StoreUrlFields slug={slug} copy={false}/>)}
+      {!tenant && <div className="wide"><StoreThemePicker value={themeDraft} change={setThemeDraft}>
+        <ThemeActions current={theme} draft={themeDraft} previous={previousTheme}
+          save={() => { setPreviousTheme(theme); setTheme(themeDraft) }}
+          cancel={() => setThemeDraft(theme)}
+          undo={() => {
+            if (!previousTheme) return
+            setTheme(previousTheme)
+            setThemeDraft(previousTheme)
+            setPreviousTheme(undefined)
+          }}/>
+      </StoreThemePicker></div>}
       <fieldset className="wide permission-panel">
         <legend>Shop Admin tab permissions</legend>
         <div className="between permission-header">
@@ -176,6 +228,7 @@ export function StoreDetails() {
   if (!tenant) return <Empty title="Store not found"/>
   const { slug } = tenant
   return <><PageHead title={tenant.name} detail={slug}><div className="row"><Link className="btn secondary" to={joinRoute(site.superBase, 'stores/' + tenant.id + '/edit')}>Edit store</Link>
+    <Link className="btn secondary" to={joinRoute(site.superBase, 'themes') + '?store=' + encodeURIComponent(tenant.id)}>Change theme</Link>
     {tenant.active && <><Link className="btn primary" to={tenantHref(site, tenant)}>Preview Store</Link>
       <Link className="btn secondary" to={tenantHref(site, tenant, 'admin')}>Preview Shop Admin Portal</Link></>}</div></PageHead>
     <section className="panel editor-panel">
@@ -187,7 +240,7 @@ export function StoreDetails() {
     </div>
     <StoreUrlFields slug={slug}/>
     <dl className="details-grid">{Object.entries({
-      Status: tenant.active ? 'Active' : 'Inactive', Owner: tenant.owner, Email: tenant.email, Mobile: tenant.mobile, WhatsApp: tenant.whatsapp,
+      Status: tenant.active ? 'Active' : 'Inactive', Theme: storeThemes[storeThemeId(tenant.theme)].name, Owner: tenant.owner, Email: tenant.email, Mobile: tenant.mobile, WhatsApp: tenant.whatsapp,
       'Tenant ID': tenant.id, Address: tenant.address, 'Shop Admin': tenant.username, 'Shop Admin access': tenant.active && tenant.adminEnabled !== false ? 'Enabled' : 'Disabled',
       'Enabled tabs': shopModules.filter(module => hasShopAccess(tenant, module.key)).map(module => module.label).join(', ') || 'None',
       Products: db.products.filter(item => item.tenantId === tenant.id && !item.archived).length,

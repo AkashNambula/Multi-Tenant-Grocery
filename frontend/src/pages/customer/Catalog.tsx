@@ -12,7 +12,7 @@ import { useShopping } from '../../features/cart/useShopping'
 import { useTenantSite } from '../../context/TenantSite'
 import { useDb, useTenant } from '../../hooks/useApp'
 import { getDemoReview } from '../../mocks/seed'
-import { availableVariants, customWeightFloor, packLabel, percentage, productImages, sellable, stockUsed, weightPack, weightPrice } from '../../services/commerce'
+import { availableVariants, customerStock, customWeightFloor, packLabel, packStockStatus, percentage, productImages, sellable, stockStatusTone, stockUsed, weightPack, weightPrice } from '../../services/commerce'
 import { money } from '../../utils/format'
 import type { Category, Product } from '../../types/domain'
 
@@ -106,10 +106,10 @@ function ProductListing({ categoryId, offers }: { categoryId?: string; offers: b
     (!featured || item.featured) && [item.name, name(item), item.brand, t(item.brand), item.description, description(item), item.subcategory, subcategory(categories.find(entry => entry.id === item.categoryId), item.subcategory)].join(' ').toLowerCase().includes(query.toLowerCase()))
   const rows = scoped.flatMap(item => {
     const qualifying = availableVariants(item).filter(variant => (!offers || percentage(variant) > 0) && (!discount || percentage(variant) >= Number(discount)) &&
-      (!stock || (variant.stock >= item.min) === (stock === 'stock')) &&
+      (!stock || (customerStock(variant) >= item.min) === (stock === 'stock')) &&
       (!minimum || variant.price >= Number(minimum)) && (!maximum || variant.price <= Number(maximum)))
     const variant = sort === 'high' ? [...qualifying].sort((a, b) => b.price - a.price)[0] :
-      sort === 'low' ? [...qualifying].sort((a, b) => a.price - b.price)[0] : qualifying.find(pack => pack.stock >= item.min) ?? qualifying[0]
+      sort === 'low' ? [...qualifying].sort((a, b) => a.price - b.price)[0] : qualifying.find(pack => customerStock(pack) >= item.min) ?? qualifying[0]
     return variant ? [{ item, variant, qualifying }] : []
   })
   if (sort === 'low') rows.sort((a, b) => a.variant.price - b.variant.price)
@@ -177,9 +177,10 @@ function ProductPanel({ product, related, pack }: { product: Product; related: P
   const variant = (custom || twoKilos ? loose : variants.find(item => item.id === id)) ?? variants[0]
   const weight = custom ? Number(grams) : undefined
   const packQuantity = twoKilos ? 2 : quantity
-  const maxWeight = Math.min(product.max * 1000, Math.round(variant.stock * 1000))
-  const max = Math.min(product.max, Math.floor(variant.stock))
-  const available = weight === undefined ? max >= product.min : maxWeight >= minimum
+  const maxWeight = Math.min(product.max * 1000, Math.round(customerStock(variant) * 1000))
+  const max = Math.min(product.max, Math.floor(customerStock(variant)))
+  const available = weight === undefined ? max >= (twoKilos ? 2 : product.min) : maxWeight >= minimum
+  const status = available ? packStockStatus(variant, product.low) : 'Out of stock'
   const valid = weight === undefined ? Number.isInteger(packQuantity) && packQuantity >= product.min && packQuantity <= max :
     Number.isInteger(weight) && weight >= minimum && weight <= maxWeight
   const pricedWeight = twoKilos ? 2000 : weight
@@ -201,8 +202,8 @@ function ProductPanel({ product, related, pack }: { product: Product; related: P
         onChange={event => setGrams(event.target.value)} aria-invalid={grams !== '' && !valid} aria-describedby="weight-details"/></label>
         <p className="muted" id="weight-details">{t('Minimum {grams} g · {price} per Kg', { grams: minimum, price: money(variant.price) })}</p>
         <div className="row" aria-live="polite">{valid ? <><span>{t("Price for this weight")}</span><PackPrice variant={shownPrice}/></> : grams && available && t('Enter a whole weight from {min} to {max} g.', { min: minimum, max: maxWeight })}</div>
-      </> : <p className="muted">{valid && twoKilos ? t("In stock") : twoKilos || !available ? t("Out of stock") : t('{count} available', { count: Math.floor(variant.stock) })}</p>}
-      {!available && custom && <p className="muted">{t("Out of stock")}</p>}
+      </> : available && !twoKilos && <p className="muted">{t('{count} available', { count: Math.floor(customerStock(variant)) })}</p>}
+      <p><Badge tone={stockStatusTone(status)}>{t(status)}</Badge></p>
       {available && !twoKilos && weight === undefined && <label className="field quantity-field"><span>{t("Quantity")}</span><input type="number" min={product.min} max={max} value={quantity} onChange={event => setQuantity(event.target.valueAsNumber || product.min)}/></label>}
       <div className="row"><button className="btn secondary" disabled={!tenant.available || !valid} onClick={() => buy('shop')}>{t("Add to cart")}</button>
       <button className="btn primary" disabled={!tenant.available || !valid} onClick={() => buy('checkout')}>{t("Buy now")}</button></div>

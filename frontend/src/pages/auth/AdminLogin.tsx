@@ -1,7 +1,8 @@
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ShieldCheck } from 'lucide-react'
 import { z } from 'zod'
 import { StoreBrand } from '../../components/common/StoreBrand'
+import { StoredImage } from '../../components/common/StoredImage'
 import { DataForm } from '../../components/forms/Fields'
 import { toast, useDb, useSession } from '../../hooks/useApp'
 import { adminSignIn, shopAdminTenant, superUsername } from '../../services/mockApi'
@@ -10,7 +11,7 @@ import type { Tenant } from '../../types/domain'
 import { required } from '../../validations/forms'
 import { LanguageSwitch, useTranslation } from '../../components/common/Language'
 import { useTenantSite } from '../../context/TenantSite'
-import { joinRoute, tenantHref } from '../../services/tenantUrls'
+import { businessHref, joinRoute, tenantHref } from '../../services/tenantUrls'
 
 const schema = z.object({ username: required, password: z.string().min(1, 'This field is required.') })
 
@@ -39,22 +40,41 @@ export function AdminLogin({ tenant }: { tenant?: Tenant }) {
   const home = tenant ? site.shopBase : joinRoute(site.superBase, 'dashboard')
   const signedIn = tenant ? shopAdminTenant(db, session)?.id === tenant.id : session?.role === role && session.id === superUsername
   if (signedIn) return <Navigate to={home} replace/>
-  return <main className={'auth-screen' + (tenant ? '' : ' platform-auth')}><section className="panel auth-panel">
-    <div className="between">
-      {tenant ? <><Link to={tenantHref(site, tenant)} className="wordmark"><StoreBrand tenant={tenant}/></Link><LanguageSwitch/></>
-        : <div className="wordmark"><span className="mark"><ShieldCheck size={20}/></span>{db.superSettings.name}</div>}
-    </div>
-    <h1>{tenant ? t('Shop Admin sign in') : 'Super Admin sign in'}</h1>
-    <p className="muted">{tenant ? t('Sign in to manage your store.') : 'Sign in to manage stores and Shop Admin access.'}</p>
-    <DataForm schema={schema} initial={{ username: '', password: '' }} fields={[
-      { name: 'username', label: 'Username', autoComplete: 'username', wide: true },
-      { name: 'password', label: 'Password', type: 'password', autoComplete: 'current-password', wide: true },
-    ]} label={t('Sign in')} submit={async ({ username, password }) => {
-      const next = await adminSignIn(db, username, password, tenant?.id)
-      if (!next) return 'Username or password is incorrect, or access is disabled.'
-      store.dispatch(setSession({ key: role, session: next }))
-      toast('Signed in')
-      navigate(home, { replace: true })
-    }}/>
-  </section></main>
+  const photo = <img src={import.meta.env.BASE_URL + 'customer-registration.webp'} width={900} height={1125} alt=""/>
+  return <main translate={tenant ? 'no' : undefined}
+    className={'auth-screen admin-auth-screen' + (tenant ? ' notranslate' : ' platform-auth')}>
+    <section className="auth-panel admin-auth-panel" aria-labelledby="admin-sign-in-title">
+      <div className="admin-auth-visual">
+        <div className="admin-auth-photo">{tenant?.banner
+          ? <StoredImage reference={tenant.banner} alt="" fallback={photo}/>
+          : photo}</div>
+        <div className="wordmark admin-auth-brand">
+          {tenant ? <StoreBrand tenant={tenant}/> : <><span className="mark"><ShieldCheck size={22} aria-hidden="true"/></span>{db.superSettings.name}</>}
+        </div>
+      </div>
+      <div className="admin-auth-login">
+        <div className="admin-auth-toolbar between">
+          <Link className="text-link admin-auth-back" to={tenant ? tenantHref(site, tenant) : businessHref(site)}>
+            <ArrowLeft size={17} aria-hidden="true"/>{t(tenant ? 'Back to store' : 'Browse stores')}
+          </Link>
+          {tenant && <LanguageSwitch/>}
+        </div>
+        <div className="admin-auth-content">
+          <h1 id="admin-sign-in-title">{tenant ? t('Shop Admin sign in') : 'Super Admin sign in'}</h1>
+          <p className="muted">{tenant ? t('Sign in to manage your store.') : 'Sign in to manage stores and Shop Admin access.'}</p>
+          <DataForm schema={schema} initial={{ username: '', password: '' }} fields={[
+            { name: 'username', label: 'Username', autoComplete: 'username', wide: true,
+              hint: tenant ? 'Use the Shop Admin username for this store.' : undefined },
+            { name: 'password', label: 'Password', type: 'password', autoComplete: 'current-password', wide: true },
+          ]} label={t('Sign in')} submit={async ({ username, password }) => {
+            const next = await adminSignIn(db, username, password, tenant?.id)
+            if (!next) return 'Username or password is incorrect, or access is disabled.'
+            store.dispatch(setSession({ key: role, session: next }))
+            toast('Signed in')
+            navigate(home, { replace: true })
+          }}/>
+        </div>
+      </div>
+    </section>
+  </main>
 }

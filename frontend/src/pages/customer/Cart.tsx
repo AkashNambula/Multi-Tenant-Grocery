@@ -9,7 +9,7 @@ import { hasShopAccess } from '../../constants/shopAccess'
 import type { CheckoutDraft } from '../../features/cart/checkoutState'
 import { useTenantSite } from '../../context/TenantSite'
 import { toast, useDb, useSession, useTenant } from '../../hooks/useApp'
-import { addressLabel, availableVariants, cartKey, lineKey, packLabel, resolveLine, summarize, validateLine, weightLabel } from '../../services/commerce'
+import { addressLabel, availableVariants, cartKey, customerStock, lineKey, packLabel, resolveLine, summarize, validateLine, weightLabel } from '../../services/commerce'
 import { loadDeliveryArea } from '../../services/persistence'
 import { mockApi } from '../../services/mockApi'
 import { quoteCoupon } from '../../services/coupons'
@@ -68,9 +68,9 @@ export function Cart() {
           if (next) edit(line, { ...line, variantId: next.id })
         }}>{found.variant.archived && <option value={found.variant.id} disabled>{t(packLabel(found.variant))} · {t('Unavailable')}</option>}
           {availableVariants(found.product).map(item => <option key={item.id} value={item.id}>{t(packLabel(item))} · {money(item.price)}</option>)}</select>
-        <p className="muted">{t('{count} available', { count: Math.floor(found.variant.stock) })}</p></>}
+        <p className="muted">{t('{count} available', { count: Math.floor(customerStock(found.variant)) })}</p></>}
         {error && <Problem>{error}</Problem>}</div>
-        <div className="row">{!weighted && <div className="stepper"><button aria-label={t("Decrease quantity")} disabled={!found || line.quantity <= found.product.min} onClick={() => edit(line, { ...line, quantity: Math.min(line.quantity - 1, Math.floor(found!.variant.stock), found!.product.max) })}><Minus size={15}/></button>
+        <div className="row">{!weighted && <div className="stepper"><button aria-label={t("Decrease quantity")} disabled={!found || !customerStock(found.variant) || line.quantity <= found.product.min} onClick={() => edit(line, { ...line, quantity: Math.min(line.quantity - 1, Math.floor(customerStock(found!.variant)), found!.product.max) })}><Minus size={15}/></button>
           <span>{line.quantity}</span><button aria-label={t("Increase quantity")} disabled={!found || !!validateLine(db, tenant.id, { ...line, quantity: line.quantity + 1 }, cart)} onClick={() => edit(line, { ...line, quantity: line.quantity + 1 })}><Plus size={15}/></button></div>}
           <button className="icon-btn danger-text" aria-label={t("Remove item")} onClick={() => edit(line)}><Trash2 size={17}/></button></div>
       </div>

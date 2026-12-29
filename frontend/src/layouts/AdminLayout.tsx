@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { NavLink, Navigate, Outlet, Link } from 'react-router-dom'
-import { BarChart3, Boxes, ClipboardList, Image, LayoutDashboard, LogOut, Menu, Package, PanelLeft, Settings, ShoppingBasket, Store, Tags, Users, X, Ticket, TicketPercent } from 'lucide-react'
+import { BarChart3, Boxes, ClipboardList, Image, LayoutDashboard, LogOut, Menu, Package, Palette, PanelLeft, Settings, ShoppingBasket, Store, Tags, Users, X, TicketPercent } from 'lucide-react'
 import { toast, useDb, useSession } from '../hooks/useApp'
 import { setSession, store } from '../store'
 import { shopAdminTenant, superUsername } from '../services/mockApi'
@@ -10,14 +10,15 @@ import { StoreBrand } from '../components/common/StoreBrand'
 import { useTenantSite } from '../context/TenantSite'
 import { businessHref, joinRoute, tenantHref } from '../services/tenantUrls'
 import { PageHead } from '../components/common/ui'
+import { storeThemeStyle } from '../constants/storeThemes'
 
 const superItems = [
   ['dashboard', 'Dashboard', LayoutDashboard], ['stores', 'Stores', Store], ['shop-admins', 'Shop Admins', Users],
-  ['reports', 'Reports', BarChart3], ['settings', 'Settings', Settings],
+  ['reports', 'Reports', BarChart3], ['themes', 'Store themes', Palette], ['settings', 'Settings', Settings],
 ] as const
 const shopIcons = {
-  dashboard: LayoutDashboard, products: Package, categories: Tags, subcategories: Tags, inventory: Boxes, orders: ClipboardList,
-  customers: Users, offers: Ticket, coupons: TicketPercent, banners: Image, reports: BarChart3, settings: Settings,
+  dashboard: LayoutDashboard, products: Package, categories: Tags, inventory: Boxes, orders: ClipboardList,
+  customers: Users, coupons: TicketPercent, banners: Image, reports: BarChart3, settings: Settings,
 } as const
 
 export function AdminLayout({ role }: { role: 'super-admin' | 'shop-admin' }) {
@@ -42,7 +43,9 @@ export function AdminLayout({ role }: { role: 'super-admin' | 'shop-admin' }) {
   }
   const navigation = tenant ? shopModules.filter(module => hasShopAccess(tenant, module.key))
     .map(({ key, label }) => [key, label, shopIcons[key]] as const) : superItems
-  return <div className={'admin-layout' + (collapsed ? ' admin-collapsed' : '')}>
+  const legacyTheme = tenant && !site.tenant
+  return <div className={'admin-layout' + (collapsed ? ' admin-collapsed' : '') + (legacyTheme ? ' tenant-theme' : '')}
+    style={legacyTheme ? storeThemeStyle(tenant.theme) : undefined}>
     <aside id="admin-sidebar" className={'sidebar ' + (open ? 'sidebar-open' : '')}>
       <Link to={tenant ? shopAdminHome(tenant, base) : joinRoute(base, 'dashboard')} className="wordmark" aria-label={tenant ? name(tenant) : t("DailyBasket administration")}>
         {tenant ? <StoreBrand tenant={tenant} nameClassName="sidebar-label"/> : <><span className="mark"><ShoppingBasket size={20}/></span><span className="sidebar-label">{db.superSettings.name}</span></>}

@@ -54,6 +54,8 @@ The Super Admin sets **Shop Admin tab permissions** when creating or editing a s
 
 **Coupons** require an explicit grant from the Super Admin. The Shop Admin can set a coupon name, code, and fixed or percentage discount. Shoppers can apply one active coupon per order from checkout. Discounts apply to the merchandise total after product discounts. Delivery charges and minimum-order requirements use the pre-coupon merchandise total.
 
+The Super Admin can choose one of 12 color palettes during store creation or from **Store themes**. The palette applies to that store's storefront, customer sign-in, Shop Admin sign-in, and Shop Admin portal. Theme changes support a preview, cancellation before saving, and restoration of the previous saved palette.
+
 ## Tenant routing
 
 The same React application handles every URL. Set public Vite configuration in `frontend/.env.local` using `frontend/.env.example` as a template.
@@ -83,7 +85,7 @@ Within the admin portals, only the assigned Shop Admin can view a store's custom
 ## Features
 
 - Platform dashboard, store creation and editing, storefront previews and URLs, store activation, independent Shop Admin access, and platform reports.
-- Store-specific products, pack prices and stock, archived catalog records, category and subcategory editing, inventory history with adjustment reasons, customer details and history, offers, banners, and delivery settings.
+- Store-specific products, pack prices and stock, archived catalog records, category editing, inventory history with adjustment reasons, customer details and history, per-pack discounts in Edit product, banners, and delivery settings.
 - Three fictional stores with 72 grocery products each, demo prices and stock, generated product photos, fictional customer accounts, and sample orders. Selected products show a labeled demo review until they receive a customer review.
 - Public storefront browsing with category, brand, price, availability, and discount filters, sorting, pagination, pack selectors, product galleries, and featured, best-selling, essential, offer, and recent-product shelves.
 - Shoppers can browse as guests. Confirming Add to Cart or choosing Buy Now opens that store's registration page with a sign-in option. Successful authentication restores the selected pack, quantity, or custom weight once. Add to Cart returns to the original page, and Buy Now opens checkout.
