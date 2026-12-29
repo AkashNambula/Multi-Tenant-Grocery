@@ -390,8 +390,8 @@ body:has(.directory) {
 .customer-menu-links a:hover, .customer-menu-links button:hover { background: var(--secondary-hover); }
 .cart-link { color: var(--accent-dark); background: var(--soft); padding: 8px 10px; border-radius: 8px; }
 .cart-link strong { color: #fff; background: var(--accent); border-radius: 100px; min-width: 20px; text-align: center; font-size: .8rem; }
-.store-nav .shell { display: flex; overflow-x: auto; gap: 22px; padding-block: 11px; }
-.store-nav a { white-space: nowrap; font-size: .92rem; font-weight: 650; }
+.store-nav .shell { display: flex; justify-content: space-between; overflow-x: auto; gap: 10px; padding-block: 11px; }
+.store-nav a { flex: 0 0 auto; white-space: nowrap; font-size: .92rem; font-weight: 650; }
 .store-nav a:hover, .offer-link { color: var(--accent); }
 .store-main { flex: 1; padding-top: 22px; padding-bottom: 42px; }
 .hero { background: color-mix(in srgb, var(--sand-deep) 72%, var(--white)); color: var(--espresso); border-radius: 17px; display: grid; grid-template-columns: 1.2fr .8fr; align-items: stretch; overflow: hidden; }
