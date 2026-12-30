@@ -1,3 +1,7 @@
+# Backend integration update
+
+The current frontend uses the FastAPI backend. See BACKEND_STATUS.md for current results. The historical frontend-only verification follows.
+
 # DailyBasket frontend status
 
 ## Business feature follow-up

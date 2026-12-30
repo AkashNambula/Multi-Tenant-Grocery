@@ -6,7 +6,7 @@ import { Table } from '../tables/Table'
 import { dateLabel, money } from '../../utils/format'
 import { addressLabel, lineKey, paymentStatus } from '../../services/commerce'
 import { canCustomerCancel, currentOrderStatus, nextOrderStatuses, type Order, type OrderStatus } from '../../types/domain'
-import { mockApi } from '../../services/mockApi'
+import { groceryApi } from '../../services/groceryApi'
 import { toast, useDb, useTenant } from '../../hooks/useApp'
 
 const orderStatusTone = (status: OrderStatus) =>
@@ -31,7 +31,7 @@ function OrderStatusEditor({ order, detail = false }: { order: Order; detail?: b
         const next = nextStatuses.find(item => item === event.target.value)
         if (next === 'Cancelled') confirmCancel()
         else if (next) {
-          const error = await mockApi.updateOrder(order.tenantId, order.id, next)
+          const error = await groceryApi.updateOrder(order.tenantId, order.id, next)
           toast(error || 'Order status updated', error ? 'error' : undefined)
         }
       }}>
@@ -59,8 +59,8 @@ function CancelOrderDialog({ order, close, customer = false }: { order: Order; c
     <p>{t('Cancel {id} and return its quantities to inventory.', { id: order.id })}</p><Problem>{problem}</Problem>
     <button className="btn danger" disabled={pending} onClick={async () => {
       setPending(true)
-      const error = await (customer ? mockApi.cancelCustomerOrder(order.tenantId, order.id)
-        : mockApi.updateOrder(order.tenantId, order.id, 'Cancelled'))
+      const error = await (customer ? groceryApi.cancelCustomerOrder(order.tenantId, order.id)
+        : groceryApi.updateOrder(order.tenantId, order.id, 'Cancelled'))
       if (error) { setProblem(error); setPending(false); return }
       close()
       toast('Order cancelled')
@@ -93,6 +93,11 @@ export function OrderSummary({ order }: { order: Order }) {
     <section className="panel"><h2>{t("Delivery & payment")}</h2><p><strong>{order.name}</strong><br/>{order.mobile}</p><p>{addressLabel(order.address)}</p>
       {order.instructions && <p>{t('Delivery instructions')} · {order.instructions}</p>}{order.notes && <p>{t('Order notes')} · {order.notes}</p>}
       <p>{t(order.payment)} · {t(paymentStatus(order))}</p><p className="muted">{t('Placed {date}', { date: dateLabel(order.date, locale) })}</p><OrderStatusBadge order={order}/>
+      {order.history && order.history.length > 1 && <ol className="list-lines" aria-label={t('Order tracking')}>
+        {order.history.map((entry, index) => <li className="between" key={entry.date + index}>
+          <span>{t(entry.status)}</span><small>{dateLabel(entry.date, locale)}</small>
+        </li>)}
+      </ol>}
     </section>
   </div>
 }

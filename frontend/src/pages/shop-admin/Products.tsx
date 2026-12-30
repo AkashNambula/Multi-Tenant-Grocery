@@ -10,7 +10,7 @@ import { StoredImage } from '../../components/common/StoredImage'
 import { Table } from '../../components/tables/Table'
 import { toast, useDb, useTenant } from '../../hooks/useApp'
 import { availableVariants, customWeightFloor, isKiloPack, packLabel, packStockStatus, percentage, productImages, validStock, weightPack } from '../../services/commerce'
-import { mockApi } from '../../services/mockApi'
+import { groceryApi } from '../../services/groceryApi'
 import { stockOverrides, units, type Product, type Variant } from '../../types/domain'
 import { makeId, money, round } from '../../utils/format'
 import { amount, required, whole } from '../../validations/forms'
@@ -56,7 +56,7 @@ export function AdminProducts() {
       { title: 'Status', cell: item => {
         if (item.archived) return <Badge tone="gray">{t("Archived")}</Badge>
         const label = item.active ? 'Enabled' : 'Disabled'
-        return <button className="link-btn" onClick={() => toast(mockApi.setProductActive(tenant.id, item.id, !item.active) || (item.active ? 'Product disabled' : 'Product enabled'))}>{t(label)}</button>
+        return <button className="link-btn" onClick={async () => { const error = await groceryApi.setProductActive(tenant.id, item.id, !item.active); toast(error || (item.active ? 'Product disabled' : 'Product enabled'), error ? 'error' : undefined) }}>{t(label)}</button>
       } },
       { title: 'Actions', cell: item => !item.archived && <div className="row"><Link className="text-link" to={shopBase + '/products/' + item.id + '/edit'}>{t("Edit")}</Link>
           <button className="link-btn danger-text" onClick={() => { setProblem(''); setConfirm(item) }}>{t("Archive")}</button></div> },
@@ -67,8 +67,8 @@ export function AdminProducts() {
       setQuery(''); setCategory(''); setFilter(''); setStatus(''); setPage(1)
     }}/>}
     {confirm && <Dialog title={t("Archive product?")} close={() => setConfirm(undefined)}><p>{t('{product} will be removed from the storefront.', { product: name(confirm) })}</p><Problem>{problem}</Problem><div className="row">
-      <button className="btn secondary" onClick={() => setConfirm(undefined)}>{t("Cancel")}</button><button className="btn danger" onClick={() => {
-        const error = mockApi.archiveProduct(confirm)
+      <button className="btn secondary" onClick={() => setConfirm(undefined)}>{t("Cancel")}</button><button className="btn danger" onClick={async () => {
+        const error = await groceryApi.archiveProduct(confirm)
         if (error) { setProblem(error); return }
         toast('Product archived'); setConfirm(undefined)
       }}>{t("Archive product")}</button></div></Dialog>}
@@ -128,17 +128,17 @@ function ProductForm({ product }: { product?: Product }) {
         { name: 'low', label: 'Low-stock threshold', type: 'number' }, { name: 'active', label: 'Enabled', type: 'checkbox' },
         { name: 'featured', label: 'Featured', type: 'checkbox' },
         { name: 'customWeight', label: 'Allow custom weight', type: 'checkbox' }, { name: 'minimumGrams', label: 'Minimum custom weight (grams)', type: 'number' },
-      ]} label={product ? t("Save product") : t("Create product")} submit={({ customWeight, minimumGrams, ...values }) => {
+      ]} label={product ? t("Save product") : t("Create product")} submit={async ({ customWeight, minimumGrams, ...values }) => {
         if (!variants.length) return 'Add at least one pack variant with its price and stock.'
         if (variants.some(item => !validStock(item, item.stock))) return 'Use whole packs, or up to three decimal places for a 1 Kg pack.'
         const subcategory = product && product.categoryId === values.categoryId ? product.subcategory : ''
         const item = { ...values, subcategory, customWeightMinGrams: customWeight ? minimumGrams : null, id: product?.id ?? makeId(), tenantId: tenant.id, variants, images, image: images[0] ?? '' }
         if (customWeight && !weightPack(item)) return 'Add a 1 Kg variant to set the price and stock for custom weights.'
-        const error = mockApi.saveProduct(item, original)
+        const error = await groceryApi.saveProduct(item, original)
         if (error) return error
         toast(product ? 'Product updated' : 'Product created'); navigate(shopBase + '/products/' + item.id)
       }}><p className="wide muted">{t('Custom weights use the 1 Kg variant’s price and stock. The minimum is 100 g or higher.')}</p>
-      <ImagePicker label={t("Product images")} values={images} change={setImages} multiple/><section className="wide variant-panel">
+      <ImagePicker target={{ tenantId: tenant.id, purpose: 'product' }} label={t("Product images")} values={images} change={setImages} multiple/><section className="wide variant-panel">
         <div className="between"><h2>{t("Pack variants")}</h2><button className="btn secondary" type="button" onClick={() => setEditing('new')}>{t("Add variant")}</button></div>
         {variants.length > 0 && <p className="muted">{t("Enter stock for each pack. Choose Automatic to use the low-stock threshold. Zero stock always shows as Out of stock.")}</p>}
         {variants.length ? <Table mobileCards rows={variants} getKey={item => item.id} columns={[

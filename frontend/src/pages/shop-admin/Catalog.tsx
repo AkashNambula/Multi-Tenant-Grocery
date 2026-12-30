@@ -7,7 +7,7 @@ import { StoredImage } from '../../components/common/StoredImage'
 import { Table } from '../../components/tables/Table'
 import { toast, useDb, useTenant } from '../../hooks/useApp'
 import { availableVariants, isKiloPack, packLabel, packStockStatus, stockStatusTone } from '../../services/commerce'
-import { mockApi } from '../../services/mockApi'
+import { groceryApi } from '../../services/groceryApi'
 import { stockOverrides, type Category, type Product, type Variant } from '../../types/domain'
 import { dateLabel, makeId } from '../../utils/format'
 import { required, whole } from '../../validations/forms'
@@ -36,19 +36,19 @@ export function Categories() {
       fields={[
         { name: 'name', label: 'Category name' }, { name: 'nameTe', label: 'Category name in Telugu' }, { name: 'sort', label: 'Display order', type: 'number' },
         { name: 'active', label: 'Enabled', type: 'checkbox' },
-      ]} label={t("Save category")} submit={values => {
+      ]} label={t("Save category")} submit={async values => {
         const next: Category = {
           id: editor === 'new' ? makeId() : editor.id, tenantId: tenant.id, name: values.name, nameTe: values.nameTe, sort: values.sort, active: values.active,
           subcategories: editor === 'new' ? [] : editor.subcategories,
           subcategoriesTe: editor === 'new' ? undefined : editor.subcategoriesTe, image,
         }
-        const error = mockApi.saveCategory(next)
+        const error = await groceryApi.saveCategory(next)
         if (error) return error
         toast('Category saved'); setEditor(undefined)
-      }}><ImageField label={t("Category image")} value={image} change={setImage}/></DataForm></Dialog>}
+      }}><ImageField target={{ tenantId: tenant.id, purpose: 'category' }} label={t("Category image")} value={image} change={setImage}/></DataForm></Dialog>}
   {confirm && <Dialog title={t("Archive category?")} close={() => setConfirm(undefined)}><p>{t('{category} and its products will be hidden from the storefront.', { category: name(confirm) })}</p><Problem>{problem}</Problem><div className="row"><button className="btn secondary" onClick={() => setConfirm(undefined)}>{t("Cancel")}</button>
-    <button className="btn danger" onClick={() => {
-      const error = mockApi.archiveCategory(confirm)
+    <button className="btn danger" onClick={async () => {
+      const error = await groceryApi.archiveCategory(confirm)
       if (error) { setProblem(error); return }
       toast('Category archived'); setConfirm(undefined)
     }}>{t("Archive category")}</button></div></Dialog>}
@@ -80,9 +80,9 @@ export function Inventory() {
       return <select className={'badge status-select badge-' + stockStatusTone(currentStatus)}
         aria-label={t('Change stock status for {name} ({pack})', { name: name(item.product), pack: t(packLabel(item.variant)) })}
         disabled={item.variant.stock < item.product.min} value={item.variant.stock < item.product.min ? 'Out of stock' : item.variant.stockOverride ?? ''}
-        onChange={event => {
+        onChange={async event => {
           const override = stockOverrides.find(value => value === event.target.value)
-          const error = mockApi.updateStockStatus(tenant.id, item.product.id, item.variant.id, override)
+          const error = await groceryApi.updateStockStatus(tenant.id, item.product.id, item.variant.id, override)
           toast(error || 'Stock status saved')
         }}>
         <option value="">{item.variant.stockOverride ? t("Automatic") : t(currentStatus)}</option>
@@ -96,8 +96,8 @@ export function Inventory() {
     { title: 'Updated', cell: item => item.to }, { title: 'Reason', cell: item => t(item.reason ?? '—') }, { title: 'Date', cell: item => dateLabel(item.date) },
   ]}/></section>
   {editing && <Dialog title={t('Update stock · {name}', { name: name(editing.product) })} close={() => setEditing(undefined)}><DataForm schema={stockSchema}
-    initial={{ stock: editing.variant.stock, reason: '' }} fields={[{ name: 'stock', type: 'number', label: 'Available stock', wide: true }, { name: 'reason', label: 'Adjustment reason', wide: true }]} label={t("Save stock")} submit={({ stock, reason }) => {
-      const error = mockApi.updateStock(tenant.id, editing.product.id, editing.variant.id, stock, reason)
+    initial={{ stock: editing.variant.stock, reason: '' }} fields={[{ name: 'stock', type: 'number', label: 'Available stock', wide: true }, { name: 'reason', label: 'Adjustment reason', wide: true }]} label={t("Save stock")} submit={async ({ stock, reason }) => {
+      const error = await groceryApi.updateStock(tenant.id, editing.product.id, editing.variant.id, stock, reason)
       if (error) return error
       toast('Stock updated'); setEditing(undefined)
     }}>{isKiloPack(editing.variant) && <p className="wide muted">{t("Enter stock in kilograms. For example, 1.250 means 1 kg and 250 g.")}</p>}</DataForm></Dialog>}

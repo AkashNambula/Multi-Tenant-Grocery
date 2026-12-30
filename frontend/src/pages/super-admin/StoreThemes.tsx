@@ -4,7 +4,7 @@ import { Empty, PageHead, Problem } from '../../components/common/ui'
 import { StoreThemePicker, ThemeActions } from '../../components/forms/StoreThemePicker'
 import { storeThemeId, type StoreThemeId } from '../../constants/storeThemes'
 import { toast, useDb } from '../../hooks/useApp'
-import { mockApi } from '../../services/mockApi'
+import { groceryApi } from '../../services/groceryApi'
 import type { Tenant } from '../../types/domain'
 
 export function StoreThemes() {
@@ -28,8 +28,8 @@ function ThemeEditor({ tenant, current }: { tenant: Tenant; current: StoreThemeI
   const [draft, setDraft] = useState(current)
   const [problem, setProblem] = useState('')
   const previous = tenant.previousTheme
-  function save(next: StoreThemeId | 'undo') {
-    const error = mockApi.changeStoreTheme(tenant.id, current, next)
+  async function save(next: StoreThemeId | 'undo') {
+    const error = await groceryApi.changeStoreTheme(tenant.id, current, next)
     setProblem(error)
     if (!error) toast(next === 'undo' ? 'Previous theme restored' : 'Store theme saved')
   }

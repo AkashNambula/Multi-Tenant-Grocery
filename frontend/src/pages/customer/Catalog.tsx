@@ -2,6 +2,7 @@ import { useCatalogText, useTranslation } from '../../components/common/Language
 import { useId, useRef, useState } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Bean, Check, ChevronDown, Coffee, Cookie, Droplet, Milk, Package, Search, ShoppingBasket, SlidersHorizontal, SprayCan, Wheat } from 'lucide-react'
+import { BackButton } from '../../components/common/BackButton'
 import { Badge, Empty, PageHead, Pager } from '../../components/common/ui'
 import { StoredImage } from '../../components/common/StoredImage'
 import { PackPrice, ProductCard, ProductImage } from '../../components/storefront/ProductCard'
@@ -11,8 +12,7 @@ import { ProductReviews, RatingStars } from '../../components/storefront/Product
 import { useShopping } from '../../features/cart/useShopping'
 import { useTenantSite } from '../../context/TenantSite'
 import { useDb, useTakingOrders, useTenant } from '../../hooks/useApp'
-import { getDemoReview } from '../../mocks/seed'
-import { availableVariants, customerStock, customWeightFloor, packLabel, packStockStatus, percentage, productImages, sellable, stockStatusTone, stockUsed, weightPack, weightPrice } from '../../services/commerce'
+import { availableVariants, customerStock, customWeightFloor, packLabel, packStockStatus, percentage, productImages, sellable, stockStatusTone, stockUsed, weightLabel, weightPack, weightPrice } from '../../services/commerce'
 import { money } from '../../utils/format'
 import { customerReturnPath, joinRoute } from '../../services/tenantUrls'
 import type { Category, Product } from '../../types/domain'
@@ -25,12 +25,8 @@ function useCatalog() {
   const { customerBase: base } = useTenantSite()
   const categories = db.categories.filter(item => item.tenantId === tenant.id && item.active && !item.archived).sort((a, b) => a.sort - b.sort)
   const products = db.products.filter(item => item.tenantId === tenant.id && sellable(db, item))
-  const sold = new Map<string, number>()
-  for (const order of db.orders) {
-    if (order.tenantId !== tenant.id || order.status !== 'Delivered') continue
-    for (const item of order.items) sold.set(item.productId, (sold.get(item.productId) ?? 0) + stockUsed(item))
-  }
-  const bestSelling = products.filter(item => sold.has(item.id)).sort((a, b) => sold.get(b.id)! - sold.get(a.id)!)
+  const sold = db.salesCounts ?? {}
+  const bestSelling = products.filter(item => sold[item.id]).sort((a, b) => sold[b.id] - sold[a.id])
   const recentlyAdded = [...products].reverse().sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))
   return { tenant, categories, products, bestSelling, recentlyAdded, base }
 }
@@ -224,7 +220,7 @@ export function ProductDetails() {
   const { productId } = useParams()
   const [params] = useSearchParams()
   const product = products.find(item => item.id === productId)
-  if (!product) return <Empty title={t("Product unavailable")}><Link className="btn primary" to={base + '/products'}>{t("Browse groceries")}</Link></Empty>
+  if (!product) return <><BackButton to={base + '/products'}/><Empty title={t("Product unavailable")}><Link className="btn primary" to={base + '/products'}>{t("Browse groceries")}</Link></Empty></>
   return <ProductPanel key={product.id + (params.get('pack') ?? '')} product={product} pack={params.get('pack')} related={products.filter(item => item.id !== product.id && item.categoryId === product.categoryId).slice(0, 5)}/>
 }
 function ProductPanel({ product, related, pack }: { product: Product; related: Product[]; pack: string | null }) {
@@ -237,7 +233,7 @@ function ProductPanel({ product, related, pack }: { product: Product; related: P
   const db = useDb()
   const reviews = db.reviews?.filter(item => item.tenantId === tenant.id && item.productId === product.id) ?? []
   const average = reviews.length ? reviews.reduce((sum, item) => sum + item.rating, 0) / reviews.length : 0
-  const { base, add } = useShopping()
+  const { base, cart, add } = useShopping()
   const variants = availableVariants(product)
   const images = productImages(product)
   const [image, setImage] = useState(0)
@@ -261,6 +257,8 @@ function ProductPanel({ product, related, pack }: { product: Product; related: P
     Number.isInteger(weight) && weight >= minimum && weight <= maxWeight
   const pricedWeight = twoKilos ? 2000 : weight
   const shownPrice = pricedWeight === undefined ? variant : { ...variant, price: weightPrice(variant.price, pricedWeight), mrp: weightPrice(variant.mrp, pricedWeight) }
+  const cartLine = cart.find(line => line.productId === product.id && line.variantId === variant.id &&
+    (line.weightGrams !== undefined) === !!custom)
   const buy = (destination: 'shop' | 'checkout') => add(product.id, variant.id, weight === undefined ? packQuantity : 1, destination, weight)
   const from = customerReturnPath(site, state?.productFrom)
   return <><Link className="btn secondary breadcrumb" to={from ?? base + '/products'} replace>
@@ -287,5 +285,8 @@ function ProductPanel({ product, related, pack }: { product: Product; related: P
       {available && !twoKilos && weight === undefined && <label className="field quantity-field"><span>{t("Quantity")}</span><input type="number" min={product.min} max={max} value={quantity} onChange={event => setQuantity(event.target.valueAsNumber || product.min)}/></label>}
       <div className="row"><button className="btn secondary" disabled={!takingOrders || !valid} onClick={() => buy('shop')}>{t("Add to cart")}</button>
       <button className="btn primary" disabled={!takingOrders || !valid} onClick={() => buy('checkout')}>{t("Buy now")}</button></div>
-    </div></section><ProductReviews reviews={reviews} sample={getDemoReview(product)}/><Shelf title={t("Related products")} href={base + '/category/' + product.categoryId} products={related}/></>
+      {cartLine && <p className="muted" role="status">{cartLine.weightGrams === undefined
+        ? t('{count} in your bag', { count: cartLine.quantity })
+        : t('{weight} in your bag', { weight: t(weightLabel(cartLine.weightGrams)) })}</p>}
+    </div></section><ProductReviews reviews={reviews} sample={db.sampleReviews?.[product.id]}/><Shelf title={t("Related products")} href={base + '/category/' + product.categoryId} products={related}/></>
 }

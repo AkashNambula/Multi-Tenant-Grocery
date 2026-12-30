@@ -1,14 +1,14 @@
 import { useRef, useState } from 'react'
-import { NavLink, Navigate, Outlet, Link } from 'react-router-dom'
+import { NavLink, Navigate, Outlet, Link, useLocation } from 'react-router-dom'
 import { BarChart3, Boxes, ClipboardList, Image, LayoutDashboard, LogOut, Menu, Package, Palette, PanelLeft, Settings, ShoppingBasket, Store, Tags, Users, X, TicketPercent } from 'lucide-react'
 import { toast, useDb, useSession } from '../hooks/useApp'
-import { setSession, store } from '../store'
-import { shopAdminTenant, superUsername } from '../services/mockApi'
+import { shopAdminTenant, signOut } from '../services/groceryApi'
 import { hasShopAccess, shopAdminHome, shopModules } from '../constants/shopAccess'
 import { LanguageSwitch, useCatalogText, useTranslation } from '../components/common/Language'
 import { StoreBrand } from '../components/common/StoreBrand'
 import { useTenantSite } from '../context/TenantSite'
 import { businessHref, joinRoute, tenantHref } from '../services/tenantUrls'
+import { BackButton } from '../components/common/BackButton'
 import { PageHead } from '../components/common/ui'
 import { storeThemeStyle } from '../constants/storeThemes'
 
@@ -25,6 +25,7 @@ export function AdminLayout({ role }: { role: 'super-admin' | 'shop-admin' }) {
   const t = useTranslation()
   const { name } = useCatalogText()
   const site = useTenantSite()
+  const { pathname } = useLocation()
   const session = useSession(role)
   const db = useDb()
   const signOutDestination = useRef<string>(undefined)
@@ -35,15 +36,18 @@ export function AdminLayout({ role }: { role: 'super-admin' | 'shop-admin' }) {
   const base = role === 'shop-admin' ? site.shopBase : site.superBase
   const login = role === 'shop-admin' && !site.tenant && assigned ? tenantHref(site, assigned, 'admin/login') : joinRoute(base, 'login')
   if (role === 'shop-admin' && site.tenant && tenant && site.tenant.id !== tenant.id) {
-    return <main className="shell"><PageHead title={t('Access denied')} detail={t('This Shop Admin account is assigned to a different store.')}/>
+    return <main className="shell"><BackButton to={tenantHref(site, site.tenant)}/><PageHead title={t('Access denied')} detail={t('This Shop Admin account is assigned to a different store.')}/>
       <Link className="btn primary" to={login}>{t('Sign in to this store')}</Link></main>
   }
-  if (session?.role !== role || (role === 'shop-admin' ? !tenant : session.id !== superUsername)) {
+  if (session?.role !== role || (role === 'shop-admin' && !tenant)) {
     return <Navigate to={signOutDestination.current ?? login} replace/>
   }
   const navigation = tenant ? shopModules.filter(module => hasShopAccess(tenant, module.key))
     .map(({ key, label }) => [key, label, shopIcons[key]] as const) : superItems
   const legacyTheme = tenant && !site.tenant
+  const home = tenant ? shopAdminHome(tenant, base) : joinRoute(base, 'dashboard')
+  const segments = pathname.slice(base.length).split('/').filter(Boolean)
+  const backTo = segments.length > 1 ? joinRoute(base, segments.slice(0, -1).join('/')) : home
   return <div className={'admin-layout' + (collapsed ? ' admin-collapsed' : '') + (legacyTheme ? ' tenant-theme' : '')}
     style={legacyTheme ? storeThemeStyle(tenant.theme) : undefined}>
     <aside id="admin-sidebar" className={'sidebar ' + (open ? 'sidebar-open' : '')}>
@@ -53,9 +57,10 @@ export function AdminLayout({ role }: { role: 'super-admin' | 'shop-admin' }) {
       <p className="sidebar-caption">{role === 'super-admin' ? 'Platform administration' : t('Shop Admin')}</p>
       <nav aria-label={t("Administration")}>{navigation.map(([path, label, Icon]) =>
         <NavLink aria-label={t(label)} title={collapsed ? t(label) : undefined} onClick={() => setOpen(false)} key={path} to={joinRoute(base, path)}><Icon size={18}/><span className="sidebar-label">{t(label)}</span></NavLink>)}</nav>
-      <button className="sidebar-logout" aria-label={t("Sign out")} onClick={() => {
+      <button className="sidebar-logout" aria-label={t("Sign out")} onClick={async () => {
         signOutDestination.current = login
-        store.dispatch(setSession({ key: role }))
+        const error = await signOut({ role, slug: tenant?.slug })
+        if (error) { toast(error, 'error'); return }
         toast('Signed out')
       }}><LogOut size={18}/><span className="sidebar-label">{t("Sign out")}</span></button>
     </aside>
@@ -65,6 +70,9 @@ export function AdminLayout({ role }: { role: 'super-admin' | 'shop-admin' }) {
       <span>{role === 'super-admin' ? 'Super Admin' : t("Shop Admin")}</span>
       <Link className="btn secondary" to={tenant ? tenantHref(site, tenant) : businessHref(site)}>{tenant ? t("View storefront") : 'View stores'}</Link>
       {role === 'shop-admin' && <LanguageSwitch/>}
-    </header><main className="admin-main"><Outlet context={tenant}/></main></div>
+    </header><main className="admin-main">
+      {pathname !== home && pathname !== joinRoute(base) && <BackButton to={backTo} history/>}
+      <Outlet context={tenant}/>
+    </main></div>
   </div>
 }

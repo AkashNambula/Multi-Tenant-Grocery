@@ -1,4 +1,7 @@
 export const translations: Record<string, string> = {
+  "Items total": "\u0c35\u0c38\u0c4d\u0c24\u0c41\u0c35\u0c41\u0c32 \u0c2e\u0c4a\u0c24\u0c4d\u0c24\u0c02",
+  "Delivery added after selecting an area.": "\u0c2a\u0c4d\u0c30\u0c3e\u0c02\u0c24\u0c3e\u0c28\u0c4d\u0c28\u0c3f \u0c0e\u0c02\u0c1a\u0c41\u0c15\u0c41\u0c28\u0c4d\u0c28 \u0c24\u0c30\u0c4d\u0c35\u0c3e\u0c24 \u0c21\u0c46\u0c32\u0c3f\u0c35\u0c30\u0c40 \u0c1b\u0c3e\u0c30\u0c4d\u0c1c\u0c40\u0c32\u0c41 \u0c1c\u0c4b\u0c21\u0c3f\u0c02\u0c1a\u0c2c\u0c21\u0c24\u0c3e\u0c2f\u0c3f.",
+
   "Shop your local grocery store": "మీ స్థానిక కిరాణా దుకాణంలో కొనండి",
   "Choose a store to browse groceries, kirana staples and daily essentials.": "కిరాణా సరుకులు, నిత్యావసరాల కోసం ఒక దుకాణాన్ని ఎంచుకోండి.",
   "Shop this store": "ఈ దుకాణంలో కొనండి",

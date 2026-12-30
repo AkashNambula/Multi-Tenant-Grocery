@@ -1,10 +1,11 @@
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useTenantSite } from '../../context/TenantSite'
 import { useSelector } from 'react-redux'
 import { useCatalogText, useTranslation } from '../../components/common/Language'
 import { toast, useSession, useTenant } from '../../hooks/useApp'
 import { cartKey, packLabel, resolveLine, sameLine, weightLabel } from '../../services/commerce'
-import { mockApi } from '../../services/mockApi'
+import { groceryApi } from '../../services/groceryApi'
+import { makeId } from '../../utils/format'
 import { store, type RootState } from '../../store'
 import type { CartItem, Intent } from '../../types/domain'
 
@@ -18,12 +19,18 @@ export function useShopping() {
   const key = cartKey(tenant.id, session?.id)
   const cart = useSelector((state: RootState) => state.db.carts[key] ?? emptyCart)
   const navigate = useNavigate()
+  const location = useLocation()
   const { customerBase: base } = useTenantSite()
   return {
     base, cart,
-    add(productId: string, variantId: string, quantity: number, destination: Intent['destination'] = 'shop', weightGrams?: number) {
+    async add(productId: string, variantId: string, quantity: number, destination: Intent['destination'] = 'shop', weightGrams?: number) {
       const intent = { tenantId: tenant.id, productId, variantId, quantity, weightGrams, destination }
-      const error = mockApi.addToCart(session?.id, intent)
+      if (!session) {
+        const returnTo = location.pathname + location.search + location.hash
+        navigate(base + '/login', { state: { returnTo, intent: { ...intent, actionId: makeId() } } })
+        return
+      }
+      const error = await groceryApi.addToCart(intent)
       if (error) { toast(error, 'error'); return error }
       if (destination === 'checkout') navigate(base + '/checkout')
       else {

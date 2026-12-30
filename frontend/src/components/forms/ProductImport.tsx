@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { units } from '../../types/domain'
 import { useDb } from '../../hooks/useApp'
-import { mockApi } from '../../services/mockApi'
+import { groceryApi } from '../../services/groceryApi'
 import { previewProductImport, productImportTemplate } from '../../services/productImport'
 import { Dialog, Pager, Problem } from '../common/ui'
 import { Table } from '../tables/Table'
@@ -78,9 +78,9 @@ export function ProductImport({ tenantId, close, imported }: { tenantId: string;
     </>}
     <div className="row">
       <button className="btn secondary" type="button" onClick={close}>Cancel</button>
-      <button className="btn primary" type="button" disabled={!rows || !!invalidCount} onClick={() => {
+      <button className="btn primary" type="button" disabled={!rows || !!invalidCount} onClick={async () => {
         if (!file || !preview?.products || invalidCount) return
-        const error = mockApi.importProducts(tenantId, file.csv)
+        const error = await groceryApi.importProducts(tenantId, file.csv)
         if (error) setProblem(error)
         else imported(preview.products.length)
       }}>Confirm import</button>

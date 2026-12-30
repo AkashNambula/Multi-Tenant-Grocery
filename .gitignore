@@ -5,3 +5,10 @@ dist/
 .env
 .env.*
 !.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+backend/uploads/
+*.sqlite3
+backend/.test-runtime/
+onevisit-private-legacy-export*.json

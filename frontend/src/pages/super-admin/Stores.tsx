@@ -8,7 +8,7 @@ import { StoredImage } from '../../components/common/StoredImage'
 import { DataForm, ImageField, options } from '../../components/forms/Fields'
 import { Table } from '../../components/tables/Table'
 import { toast, useDb, useTenant } from '../../hooks/useApp'
-import { mockApi } from '../../services/mockApi'
+import { groceryApi } from '../../services/groceryApi'
 import { DeliveryZones } from '../shop-admin/DeliveryZones'
 import { businessHours, takingOrders } from '../../services/storeHours'
 import type { Tenant } from '../../types/domain'
@@ -111,8 +111,8 @@ export function Stores({ admins = false }: { admins?: boolean }) {
     ]}/>
     <Pager page={current} size={12} count={rows.length} setPage={setPage}/></div>{confirm && <Dialog title={confirm.active ? 'Deactivate store?' : 'Activate store?'} close={() => setConfirm(undefined)}>
       <p>{confirm.name}</p><Problem>{problem}</Problem><div className="row"><button className="btn secondary" onClick={() => setConfirm(undefined)}>Cancel</button>
-      <button className="btn primary" onClick={() => {
-        const error = mockApi.setStoreActive(confirm.id, !confirm.active)
+      <button className="btn primary" onClick={async () => {
+        const error = await groceryApi.setStoreActive(confirm.id, !confirm.active)
         if (error) { setProblem(error); return }
         toast(confirm.active ? 'Store deactivated' : 'Store activated'); setConfirm(undefined)
       }}>Confirm</button></div>
@@ -144,6 +144,7 @@ function StoreForm({ tenant }: { tenant?: Tenant }) {
   const navigate = useNavigate()
   const site = useTenantSite()
   const { tenants } = useDb()
+  const [storeId] = useState(() => tenant?.id ?? makeId())
   const [manualSlug, setManualSlug] = useState(!!tenant)
   const [slug, setSlug] = useState(tenant?.slug ?? '')
   const [logo, setLogo] = useState(tenant?.logo ?? '')
@@ -177,8 +178,8 @@ function StoreForm({ tenant }: { tenant?: Tenant }) {
         }
       }} label={tenant ? 'Save changes' : 'Create store'} submit={async ({ adminPassword, ...values }) => {
       if (!tenant && themeDraft !== theme) return 'Save or cancel the theme preview before creating the store.'
-      const item = { ...(tenant ?? initialTenant), ...values, id: tenant?.id ?? makeId(), logo, banner, adminModules: modules, theme: tenant ? tenant.theme : theme }
-      const problem = await mockApi.saveTenant(item, adminPassword)
+      const item = { ...(tenant ?? initialTenant), ...values, id: storeId, logo, banner, adminModules: modules, theme: tenant ? tenant.theme : theme }
+      const problem = await groceryApi.saveTenant(item, adminPassword)
       if (problem) return problem
       toast(tenant ? 'Store updated' : 'Store created')
       navigate(joinRoute(site.superBase, 'stores/' + item.id), { state: { created: !tenant } })
@@ -214,7 +215,7 @@ function StoreForm({ tenant }: { tenant?: Tenant }) {
           </label>,
         )}</div>
       </fieldset>
-      <ImageField label="Store logo" value={logo} change={setLogo}/><ImageField label="Store banner" value={banner} change={setBanner}/>
+      <ImageField target={{ tenantId: storeId, purpose: "logo", platform: true }} label="Store logo" value={logo} change={setLogo}/><ImageField target={{ tenantId: storeId, purpose: "banner", platform: true }} label="Store banner" value={banner} change={setBanner}/>
     </DataForm>
   </section></>
 }
@@ -283,8 +284,8 @@ export function Settings({ platform = false }: { platform?: boolean }) {
   const db = useDb()
   const tenant = useTenant()
   return <><PageHead title={platform ? 'Platform settings' : 'Store settings'}/><section className="panel editor-panel">
-    {platform ? <DataForm schema={z.object({ name: required, email })} initial={db.superSettings} fields={[{ name: 'name', label: 'Platform name' }, { name: 'email', label: 'Support email', type: 'email' }]} label="Save settings" submit={values => {
-      const error = mockApi.saveSuperSettings(values)
+    {platform ? <DataForm schema={z.object({ name: required, email })} initial={db.superSettings} fields={[{ name: 'name', label: 'Platform name' }, { name: 'email', label: 'Support email', type: 'email' }]} label="Save settings" submit={async values => {
+      const error = await groceryApi.saveSuperSettings(values)
       if (!error) toast('Settings saved')
       return error
     }}/> : <ShopSettings key={tenant.id} tenant={tenant}/>}
@@ -307,13 +308,13 @@ function ShopSettings({ tenant }: { tenant: Tenant }) {
     { name: 'availability', label: 'Order availability', type: 'select', options: [
       { value: 'automatic', label: 'Follow business hours' }, { value: 'open', label: 'Always open' }, { value: 'closed', label: 'Manually closed' },
     ] },
-  ]} label="Save settings" submit={values => {
-    const error = mockApi.saveStoreSettings(tenant.id, {
+  ]} label="Save settings" submit={async values => {
+    const error = await groceryApi.saveStoreSettings(tenant.id, {
       ...values, available: values.availability !== 'closed', logo, ...(canEditBanner ? { banner } : {}),
     })
     if (!error) toast('Store settings saved')
     return error
-  }}><ImageField label="Store logo" value={logo} change={setLogo}/>{canEditBanner && <ImageField label="Store banner" value={banner} change={setBanner}/>}</DataForm>
+  }}><ImageField target={{ tenantId: tenant.id, purpose: "logo" }} label="Store logo" value={logo} change={setLogo}/>{canEditBanner && <ImageField target={{ tenantId: tenant.id, purpose: "banner" }} label="Store banner" value={banner} change={setBanner}/>}</DataForm>
 }
 
 export function Banners() {
@@ -323,10 +324,10 @@ export function Banners() {
   const [problem, setProblem] = useState('')
   return <><PageHead title="Banners" detail="Manage the banner displayed on your storefront homepage."/>
     <section className="panel editor-panel">
-      <ImageField label="Store banner" value={banner} change={setBanner}/>
+      <ImageField target={{ tenantId: tenant.id, purpose: "banner" }} label="Store banner" value={banner} change={setBanner}/>
       <Problem>{problem}</Problem>
-      <button className="btn primary" disabled={banner === (tenant.banner ?? '')} onClick={() => {
-        const error = mockApi.saveStoreSettings(tenant.id, { banner })
+      <button className="btn primary" disabled={banner === (tenant.banner ?? '')} onClick={async () => {
+        const error = await groceryApi.saveStoreSettings(tenant.id, { banner })
         setProblem(error)
         if (!error) toast('Store banner saved')
       }}>{t('Save banner')}</button>

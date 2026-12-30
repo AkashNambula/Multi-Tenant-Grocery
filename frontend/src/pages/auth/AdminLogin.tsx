@@ -1,12 +1,12 @@
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { ArrowLeft, ShieldCheck } from 'lucide-react'
 import { z } from 'zod'
+import { BackButton } from '../../components/common/BackButton'
 import { StoreBrand } from '../../components/common/StoreBrand'
 import { StoredImage } from '../../components/common/StoredImage'
 import { DataForm } from '../../components/forms/Fields'
 import { toast, useDb, useSession } from '../../hooks/useApp'
-import { adminSignIn, shopAdminTenant, superUsername } from '../../services/mockApi'
-import { setSession, store } from '../../store'
+import { signIn, shopAdminTenant } from '../../services/groceryApi'
 import type { Tenant } from '../../types/domain'
 import { required } from '../../validations/forms'
 import { LanguageSwitch, useTranslation } from '../../components/common/Language'
@@ -23,7 +23,7 @@ export function ShopAdminDirectory() {
   const assigned = db.tenants.find(item => item.id === session?.tenantId)
   if (assigned) return <Navigate to={tenantHref(site, assigned, 'admin/login')} replace/>
   return <main className="auth-screen"><section className="panel auth-panel">
-    <h1>{t('Choose your store')}</h1>
+    <BackButton to={businessHref(site)}/><h1>{t('Choose your store')}</h1>
     <ul className="auth-store-list">{db.tenants.filter(tenant => tenant.active && tenant.adminEnabled !== false).map(tenant =>
       <li key={tenant.id}><Link className="wordmark" to={tenantHref(site, tenant, 'admin/login')}><StoreBrand tenant={tenant}/></Link></li>
     )}</ul>
@@ -38,7 +38,7 @@ export function AdminLogin({ tenant }: { tenant?: Tenant }) {
   const session = useSession(role)
   const navigate = useNavigate()
   const home = tenant ? site.shopBase : joinRoute(site.superBase, 'dashboard')
-  const signedIn = tenant ? shopAdminTenant(db, session)?.id === tenant.id : session?.role === role && session.id === superUsername
+  const signedIn = tenant ? shopAdminTenant(db, session)?.id === tenant.id : session?.role === role
   if (signedIn) return <Navigate to={home} replace/>
   const photo = <img src={import.meta.env.BASE_URL + 'customer-registration.webp'} width={900} height={1125} alt=""/>
   return <main translate={tenant ? 'no' : undefined}
@@ -68,9 +68,8 @@ export function AdminLogin({ tenant }: { tenant?: Tenant }) {
                 hint: tenant ? 'Use the Shop Admin username for this store.' : undefined },
               { name: 'password', label: 'Password', type: 'password', autoComplete: 'current-password', wide: true },
             ]} label={t('Sign in')} submit={async ({ username, password }) => {
-              const next = await adminSignIn(db, username, password, tenant?.id)
-              if (!next) return 'Username or password is incorrect, or access is disabled.'
-              store.dispatch(setSession({ key: role, session: next }))
+              const result = await signIn({ role, slug: tenant?.slug }, username, password)
+              if (result.error) return result.error
               toast('Signed in')
               navigate(home, { replace: true })
             }}/>

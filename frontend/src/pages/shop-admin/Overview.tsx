@@ -1,16 +1,18 @@
 import { useTenantSite } from '../../context/TenantSite'
 import { useCatalogText, useLanguage, useTranslation } from '../../components/common/Language'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ArrowUpRight, Boxes, CircleCheck, ClipboardList, Package, Store, TriangleAlert, Wallet } from 'lucide-react'
-import { Badge, Dialog, Empty, PageHead, Pager } from '../../components/common/ui'
+import { Badge, Dialog, Empty, PageHead, Pager, Problem } from '../../components/common/ui'
 import { OrderStatusBadge, OrdersTable } from '../../components/common/Orders'
 import { Table } from '../../components/tables/Table'
 import { useDb, useTakingOrders, useTenant } from '../../hooks/useApp'
 import { money } from '../../utils/format'
 import { currentOrderStatus, statuses, type Customer } from '../../types/domain'
 import { addressLabel, availableVariants, packLabel, packStockStatus, stockStatusTone } from '../../services/commerce'
+import { groceryApi } from '../../services/groceryApi'
+import { errorMessage } from '../../services/workspace'
 import { hasShopAccess, type ShopModule } from '../../constants/shopAccess'
 
 function useShopScope() {
@@ -81,58 +83,48 @@ export function Reports() {
   const t = useTranslation()
   const { name } = useCatalogText()
   const locale = useLanguage() === 'te' ? 'te-IN' : 'en-IN'
-  const { tenant, orders } = useShopScope()
+  const tenant = useTenant()
   const [period, setPeriod] = useState(30)
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const dates = Array.from({ length: period }, (_, index) => {
-    const date = new Date(today)
-    date.setDate(date.getDate() - (period - index - 1))
-    return date
-  })
-  const tomorrow = new Date(today)
-  tomorrow.setDate(tomorrow.getDate() + 1)
-  const inPeriod = orders.filter(order => {
-    const placed = new Date(order.date)
-    return placed >= dates[0] && placed < tomorrow
-  })
-  const delivered = inPeriod.filter(order => order.status === 'Delivered')
-  const sales = delivered.reduce((sum, order) => sum + order.total, 0)
-  const dailySales = new Map<string, number>()
-  const productSales = new Map<string, { label: string; total: number }>()
-  for (const order of delivered) {
-    const day = new Date(order.date).toDateString()
-    dailySales.set(day, (dailySales.get(day) ?? 0) + order.total)
-    for (const item of order.items) {
-      const previous = productSales.get(item.productId)
-      productSales.set(item.productId, { label: name(item), total: (previous?.total ?? 0) + item.price * item.quantity })
-    }
-  }
-  const chart = dates.map(date => ({
-    day: date.toLocaleDateString(locale, { month: 'short', day: 'numeric' }),
-    sales: dailySales.get(date.toDateString()) ?? 0,
-  }))
-  const topProducts = [...productSales.entries()].sort(([, a], [, b]) => b.total - a.total).slice(0, 5)
-  const outcomes = statuses.map(status => ({ status, count: inPeriod.filter(order => currentOrderStatus(order.status) === status).length }))
-    .filter(item => item.count > 0)
+  const [report, setReport] = useState<Awaited<ReturnType<typeof groceryApi.report>>>()
+  const [problem, setProblem] = useState('')
+  useEffect(() => {
+    let active = true
+    setReport(undefined)
+    setProblem('')
+    void groceryApi.report(tenant.id, period).then(
+      data => { if (active) setReport(data) },
+      error => { if (active) setProblem(errorMessage(error)) },
+    )
+    return () => { active = false }
+  }, [tenant.id, period])
+  const sales = report?.sales ?? 0
+  const delivered = report?.delivered ?? 0
+  const placed = report?.placed ?? 0
+  const chart = report?.daily.map(day => ({
+    day: new Date(day.date + 'T00:00:00+05:30').toLocaleDateString(locale, { month: 'short', day: 'numeric', timeZone: 'Asia/Kolkata' }),
+    sales: day.sales,
+  })) ?? []
+  const topProducts = report?.products ?? []
+  const outcomes = statuses.map(status => ({ status, count: report?.outcomes[status] ?? 0 })).filter(item => item.count > 0)
   const stats = [
     { label: 'Delivered order value', value: money(sales), Icon: Wallet },
-    { label: 'Orders placed', value: inPeriod.length, Icon: ClipboardList },
-    { label: 'Delivered orders', value: delivered.length, Icon: CircleCheck },
-    { label: 'Average delivered order', value: delivered.length ? money(sales / delivered.length) : '—', Icon: Package },
+    { label: 'Orders placed', value: placed, Icon: ClipboardList },
+    { label: 'Delivered orders', value: delivered, Icon: CircleCheck },
+    { label: 'Average delivered order', value: delivered ? money(sales / delivered) : '—', Icon: Package },
   ]
   return <><PageHead title={t("Reports")} detail={name(tenant)}>
     <label className="field workspace-filter"><span>{t("Order date range")}</span><select aria-label={t("Order date range")} value={period} onChange={event => setPeriod(Number(event.target.value))}>
       {reportPeriods.map(days => <option key={days} value={days}>{t('Last {days} days', { days })}</option>)}
     </select></label>
   </PageHead>
+    <Problem>{problem}</Problem>{!report && !problem && <div role="status" className="loading">{t("Loading…")}</div>}
     <div className="stats-grid workspace-stats report-stats">{stats.map(({ label, value, Icon }) =>
       <article className="stat" key={label}><div className="stat-icon"><Icon size={19} aria-hidden="true"/></div><span>{t(label)}</span><strong>{value}</strong></article>,
     )}</div>
     <div className="workspace-grid report-grid">
       <section className="panel workspace-panel"><h2>{t("Delivered sales trend")}</h2>
         <p className="muted">{t("Grouped by the date each order was placed.")}</p>
-        {delivered.length ? <ResponsiveContainer width="100%" height={250} minWidth={0}>
+        {delivered ? <ResponsiveContainer width="100%" height={250} minWidth={0}>
           <BarChart data={chart} margin={{ top: 14, right: 10, left: 0, bottom: 4 }}>
             <CartesianGrid vertical={false} stroke="var(--line)"/>
             <XAxis dataKey="day" minTickGap={22} tick={{ fontSize: 11 }} tickLine={false}/>
@@ -145,14 +137,14 @@ export function Reports() {
       <section className="panel workspace-panel"><h2>{t("Order status breakdown")}</h2>
         {outcomes.length ? <ul className="workspace-list report-breakdown">{outcomes.map(({ status, count }) =>
           <li key={status}><div className="between"><span>{t(status)}</span><strong>{count}</strong></div>
-            <progress value={count} max={inPeriod.length} aria-label={t(status)}/></li>,
+            <progress value={count} max={placed} aria-label={t(status)}/></li>,
         )}</ul> : <Empty title={t("No orders in this period")}/>}
       </section>
     </div>
     <section className="panel workspace-panel report-products"><h2>{t("Top products by sales")}</h2>
       <p className="muted">{t("Delivered item sales before order coupons and delivery fees.")}</p>
-      {topProducts.length ? <ul className="workspace-list">{topProducts.map(([id, item]) =>
-        <li key={id}><strong>{item.label}</strong><span>{money(item.total)}</span></li>,
+      {topProducts.length ? <ul className="workspace-list">{topProducts.map((item, index) =>
+        <li key={index}><strong>{name(item)}</strong><span>{money(item.total)}</span></li>,
       )}</ul> : <Empty title={t("No product sales in this period")}/>}
     </section>
   </>

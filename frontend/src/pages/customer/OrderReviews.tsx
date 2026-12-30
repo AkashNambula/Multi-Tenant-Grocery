@@ -4,7 +4,7 @@ import { useCatalogText, useTranslation } from '../../components/common/Language
 import { Badge, Dialog, Problem } from '../../components/common/ui'
 import { ImagePicker } from '../../components/forms/Fields'
 import { toast, useDb } from '../../hooks/useApp'
-import { mockApi } from '../../services/mockApi'
+import { groceryApi } from '../../services/groceryApi'
 import { reviewPhotoLimit, reviewTextLimit } from '../../services/reviews'
 import type { Order, OrderItem, ProductReview } from '../../types/domain'
 
@@ -42,13 +42,13 @@ function ReviewEditor({ item, order, existing, close }: {
   const [problem, setProblem] = useState('')
   return <Dialog title={t(existing ? 'Edit review' : 'Write review')} close={close}>
     <p><strong>{name(item)}</strong></p>
-    <form className="review-form" onSubmit={event => {
+    <form className="review-form" onSubmit={async event => {
       event.preventDefault()
       if (event.currentTarget.querySelector('[aria-busy="true"]')) {
         setProblem('Wait for the image upload to finish before saving.')
         return
       }
-      const error = mockApi.saveProductReview(order.tenantId, order.id, item.productId, { rating, text, images })
+      const error = await groceryApi.saveProductReview(order.tenantId, order.id, item.productId, { rating, text, images })
       if (error) { setProblem(error); return }
       toast('Review saved')
       close()
@@ -63,7 +63,7 @@ function ReviewEditor({ item, order, existing, close }: {
           </label>)}</div>
       </fieldset>
       <label className="field"><span>{t('Your review')}</span><textarea rows={4} value={text} maxLength={reviewTextLimit} onChange={event => setText(event.target.value)}/></label>
-      <ImagePicker label="Review photos (optional)" multiple maxImages={reviewPhotoLimit} values={images} change={setImages}/>
+      <ImagePicker target={{ tenantId: order.tenantId, purpose: "review" }} label="Review photos (optional)" multiple maxImages={reviewPhotoLimit} values={images} change={setImages}/>
       <p className="muted">{t('Your name, review and photos are shown on the product page.')}</p>
       <Problem>{problem}</Problem>
       <button type="submit" className="btn primary">{t('Save review')}</button>

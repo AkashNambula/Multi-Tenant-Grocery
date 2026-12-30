@@ -1,8 +1,8 @@
 import { useCatalogText, useTranslation } from '../../components/common/Language'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { z } from 'zod'
-import { Minus, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Minus, Plus, Trash2 } from 'lucide-react'
 import { Empty, PageHead, Problem } from '../../components/common/ui'
 import { DataForm, options, type FieldSpec } from '../../components/forms/Fields'
 import { hasShopAccess } from '../../constants/shopAccess'
@@ -10,11 +10,9 @@ import type { CheckoutDraft } from '../../features/cart/checkoutState'
 import { useTenantSite } from '../../context/TenantSite'
 import { toast, useDb, useDeliveryZone, useSession, useTakingOrders, useTenant } from '../../hooks/useApp'
 import { activeDeliveryZones, addressLabel, availableVariants, cartKey, customerStock, deliveryRule, deliveryUnavailable, lineKey, packLabel, resolveLine, summarize, validateLine, weightLabel } from '../../services/commerce'
-import { mockApi } from '../../services/mockApi'
-import { quoteCoupon } from '../../services/coupons'
+import { groceryApi, type Quote } from '../../services/groceryApi'
 import { orderWhatsAppMessage, whatsAppChatUrl } from '../../services/orderWhatsApp'
-import { store } from '../../store'
-import type { CartItem, DeliveryLocation, Intent, OrderCoupon, Tenant } from '../../types/domain'
+import type { CartItem, DeliveryLocation, OrderCoupon, Tenant } from '../../types/domain'
 import { makeId, money, round } from '../../utils/format'
 import { addressFields, addressSchema, blankAddress, mobile, required } from '../../validations/forms'
 
@@ -35,15 +33,17 @@ function useCart() {
   return { tenant, db, customer, cart, open, base, problem }
 }
 
-function Totals({ totals, coupon, children, pendingDelivery = false }: { totals: ReturnType<typeof summarize>; coupon?: OrderCoupon; pendingDelivery?: boolean; children?: React.ReactNode }) {
+function Totals({ totals, coupon, children, pendingDelivery = false }: { totals: Pick<Quote, 'items' | 'subtotal' | 'discount' | 'delivery' | 'total'>; coupon?: OrderCoupon; pendingDelivery?: boolean; children?: React.ReactNode }) {
   const t = useTranslation()
   const { name } = useCatalogText()
+  const amount = pendingDelivery ? totals.subtotal - totals.discount : totals.total
   return <aside className="panel checkout-summary"><h2>{t("Order summary")}</h2>
     <div className="list-lines">{totals.items.map(item => <div className="between" key={lineKey(item)}><span>{name(item)} <small>{item.weightGrams === undefined ? '× ' + item.quantity : t(item.pack)}</small></span><span>{money(item.price * item.quantity)}</span></div>)}</div>
     <div className="total-lines"><div className="between"><span>{t("MRP subtotal")}</span><span>{money(totals.subtotal)}</span></div>
       <div className="between"><span>{t("Discount")}</span><span>−{money(totals.discount)}</span></div><div className="between"><span>{t("Delivery")}</span><span>{pendingDelivery ? t("Calculated at checkout") : totals.delivery ? money(totals.delivery) : t("Free")}</span></div>
       {coupon && <div className="between"><span>{t('Coupon {code}', { code: coupon.code })}</span><span>−{money(coupon.amount)}</span></div>}
-      <div className="between total" aria-live="polite"><strong>{t("Total payable")}</strong><strong>{pendingDelivery ? t("Calculated at checkout") : money(round(totals.total - (coupon?.amount ?? 0)))}</strong></div></div>{children}
+      <div className="between total" aria-live="polite"><strong>{t(pendingDelivery ? 'Items total' : 'Total payable')}</strong><strong>{money(round(amount - (coupon?.amount ?? 0)))}</strong></div></div>
+    {pendingDelivery && <p className="muted">{t('Delivery added after selecting an area.')}</p>}{children}
   </aside>
 }
 
@@ -53,17 +53,22 @@ export function Cart() {
   const t = useTranslation()
   const { name } = useCatalogText()
   const { tenant, db, customer, cart, open, base, problem } = useCart()
-  const totals = summarize(db, tenant, cart)
+  const navigate = useNavigate()
+  const backButton = <button type="button" className="btn secondary breadcrumb" onClick={() => {
+    if (window.history.state?.idx > 0) navigate(-1)
+    else navigate(base + '/products', { replace: true })
+  }}><ArrowLeft size={16} aria-hidden="true"/>{t('Back')}</button>
+  const zone = useDeliveryZone(tenant)
+  const totals = summarize(db, tenant, cart, zone)
   const checkoutProblem = deliveryProblem(tenant, open) || problem
-  if (!cart.length) return <><PageHead title={t("Shopping cart")}/><Empty title={t("Your cart is empty")} detail={t("Add groceries to get started.")}>
+  if (!cart.length) return <>{backButton}<PageHead title={t("Shopping cart")}/><Empty title={t("Your cart is empty")} detail={t("Add groceries to get started.")}>
     <div className="row"><Link className="btn primary" to={base + '/products'}>{t("Continue shopping")}</Link>{!customer && <Link className="btn secondary" to={base + '/login'} state={{ returnTo: base + '/cart' }}>{t("Sign in")}</Link>}</div>
   </Empty></>
-  const edit = (original: CartItem, next?: CartItem) => {
-    const replacement: Intent | undefined = next ? { ...next, tenantId: tenant.id, destination: 'cart' } : undefined
-    const error = mockApi.updateCart(tenant.id, customer?.id, original, replacement)
+  const edit = async (original: CartItem, next?: CartItem) => {
+    const error = await groceryApi.updateCart(tenant.id, original, next)
     if (error) toast(error, 'error')
   }
-  return <><PageHead title={t("Shopping cart")} detail={name(tenant)}><Link className="btn secondary" to={base + '/products'}>{t("Continue shopping")}</Link></PageHead>
+  return <>{backButton}<PageHead title={t("Shopping cart")} detail={name(tenant)}><Link className="btn secondary" to={base + '/products'}>{t("Continue shopping")}</Link></PageHead>
     {skipped.length > 0 && <div className="panel" role="status"><strong>{t("Some items could not be reordered")}</strong>
       <ul>{skipped.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
     <div className="order-grid"><section className="panel cart-items"><h2>{t("Items in your cart")}</h2>{cart.map(line => {
@@ -87,7 +92,7 @@ export function Cart() {
           <span>{line.quantity}</span><button aria-label={t("Increase quantity")} disabled={!found || !!validateLine(db, tenant.id, { ...line, quantity: line.quantity + 1 }, cart)} onClick={() => edit(line, { ...line, quantity: line.quantity + 1 })}><Plus size={15}/></button></div>}
           <button className="icon-btn danger-text" aria-label={t("Remove item")} onClick={() => edit(line)}><Trash2 size={17}/></button></div>
       </div>
-    })}</section><Totals totals={totals} pendingDelivery>
+    })}</section><Totals totals={totals} pendingDelivery={!zone}>
       {checkoutProblem ? <Problem>{checkoutProblem}</Problem> :
         <Link className="btn primary full-width" to={base + '/checkout'}>{t("Proceed to checkout")}</Link>}
     </Totals></div>
@@ -114,25 +119,48 @@ export function Checkout() {
   const [appliedCode, setAppliedCode] = useState(draft?.appliedCode ?? '')
   const [couponError, setCouponError] = useState('')
   const placing = useRef(false)
-  if (placing.current && !cart.length) return <div className="loading" role="status">{t('Opening order confirmation…')}</div>
+  const [quote, setQuote] = useState<Quote>()
+  const [quoteProblem, setQuoteProblem] = useState('')
+  const [quoting, setQuoting] = useState(false)
+  const checkoutIds = useRef<{ signature: string; requestId: string; addressId: string }>(undefined)
   const checkoutProblem = deliveryProblem(tenant, open) || problem
+  const selectedAddress = customer?.addresses.find(item => item.id === addressId)
+  const savedFields = addressId ? undefined : draft?.fields
+  const updatedZone = !selectedAddress && zoneFields !== initialZone.current ? zoneFields : undefined
+  const initialAddress = selectedAddress ?? { ...blankAddress, ...zoneFields }
+  const edits = selectedAddress || locationEdits?.zone === zoneFields ? locationEdits?.fields : undefined
+  const location = { ...initialAddress, ...savedFields, ...updatedZone, ...edits }
+  const quoteArea = location.area.trim()
+  const quoteCity = location.city.trim()
+  const quotePin = location.pin.trim()
+  const hasLocation = !!quoteArea && !!quoteCity && /^\d{6}$/.test(quotePin)
+  const cartVersion = JSON.stringify(cart)
+  const canApplyCoupon = hasShopAccess(tenant, 'coupons')
+  useEffect(() => {
+    if (!customer || checkoutProblem || cartVersion === '[]') return
+    let active = true
+    setQuoting(true)
+    const timeout = window.setTimeout(async () => {
+      const result = await groceryApi.quote(tenant.id, hasLocation ? { area: quoteArea, city: quoteCity, pin: quotePin } : undefined,
+        canApplyCoupon && appliedCode ? appliedCode : undefined)
+      if (!active) return
+      setQuoteProblem(result.error)
+      setQuote(result.data)
+      setQuoting(false)
+    }, 150)
+    return () => { active = false; window.clearTimeout(timeout) }
+  }, [tenant.id, customer?.id, checkoutProblem, cartVersion, hasLocation, quoteArea, quoteCity, quotePin, canApplyCoupon, appliedCode])
+  if (placing.current && !cart.length) return <div className="loading" role="status">{t('Opening order confirmation…')}</div>
   if (!cart.length && !checkoutProblem) return <Navigate to={base + '/cart'} replace/>
   const addresses = customer?.addresses ?? []
-  const address = addresses.find(item => item.id === addressId)
-  const savedFields = addressId ? undefined : draft?.fields
+  const address = selectedAddress
   const syncedFields = address ? undefined : zoneFields
-  const updatedZone = !address && zoneFields !== initialZone.current ? zoneFields : undefined
-  const initialAddress = address ?? { ...blankAddress, ...zoneFields }
-  const edits = address || locationEdits?.zone === zoneFields ? locationEdits?.fields : undefined
-  const location = { ...initialAddress, ...savedFields, ...updatedZone, ...edits }
-  const pendingDelivery = !deliveryRule(tenant, location)
-  const totals = summarize(db, tenant, cart, location)
+  const pendingDelivery = !quote?.eligible || quoting
+  const totals = quote ?? summarize(db, tenant, cart, location)
   const minimumProblem = !pendingDelivery && totals.merchandise < totals.minimum
     ? t('Minimum order is {price}.', { price: money(totals.minimum) }) : ''
-  const canApplyCoupon = hasShopAccess(tenant, 'coupons')
-  const applied = canApplyCoupon && appliedCode ? quoteCoupon(db, tenant, appliedCode, totals.merchandise) : undefined
-  const coupon = applied && 'coupon' in applied ? applied.coupon : undefined
-  const appliedError = applied && 'error' in applied ? applied.error : ''
+  const coupon = appliedCode ? quote?.coupon ?? undefined : undefined
+  const appliedError = appliedCode ? quoteProblem : ''
   const whatsappField: FieldSpec = { name: 'sendWhatsApp', label: 'Send order via WhatsApp too', type: 'checkbox', wide: true }
   return <><PageHead title={t("Checkout")} detail={name(tenant)}/><div className="order-grid">
     <section className="panel"><h2>{t("Delivery details")}</h2>
@@ -152,32 +180,38 @@ export function Checkout() {
         { name: 'payment', label: 'Payment method', type: 'select', options: options(['Cash on Delivery']) },
         { name: 'saveAddress', label: 'Save this address', type: 'checkbox' },
         ...(whatsAppChatUrl(tenant.whatsapp) ? [whatsappField] : []),
-      ]} label={t("Place order")} submit={values => {
+      ]} label={t("Place order")} submit={async values => {
         if (!customer || placing.current) return
         if (appliedError) return 'Remove the unavailable coupon or apply a valid code before placing your order.'
         placing.current = true
         const { name: customerName, mobile: phone, instructions, notes, saveAddress, sendWhatsApp, payment: _payment, ...addressValues } = values
         const useSavedId = address && Object.entries(addressValues).every(([key, value]) => address[key as keyof typeof address] === value)
-        const result = mockApi.placeOrder(tenant.id, customer.id, { name: customerName, mobile: phone, instructions, notes, saveAddress, coupon, address: { ...addressValues, id: useSavedId ? address.id : makeId() } })
-        if (result.error) { placing.current = false; return result.error }
-        navigate(base + '/order-success/' + result.id, { replace: true })
+        const signature = JSON.stringify({ customerName, phone, instructions, notes, saveAddress, appliedCode, addressValues })
+        if (checkoutIds.current?.signature !== signature) checkoutIds.current = { signature, requestId: makeId(), addressId: makeId() }
+        const { requestId, addressId: newAddressId } = checkoutIds.current
+        const result = await groceryApi.placeOrder(tenant.id, { name: customerName, mobile: phone, instructions, notes, saveAddress,
+          couponCode: appliedCode || undefined, requestId, address: { ...addressValues, id: useSavedId ? address.id : newAddressId } })
+        if (!result.data) { placing.current = false; return result.error }
+        navigate(base + '/order-success/' + result.data.id, { replace: true })
         if (sendWhatsApp) {
-          const savedOrder = store.getState().db.orders.find(order => order.id === result.id && order.tenantId === tenant.id)
-          const chat = savedOrder && whatsAppChatUrl(tenant.whatsapp, orderWhatsAppMessage(savedOrder, tenant, t, name))
+          const chat = whatsAppChatUrl(tenant.whatsapp, orderWhatsAppMessage(result.data.order, tenant, t, name))
           if (chat) window.open(chat, '_blank', 'noopener,noreferrer')
         }
       }}/>}
     </section><Totals totals={totals} coupon={coupon} pendingDelivery={pendingDelivery}>
-      <Problem>{minimumProblem}</Problem>
+      <Problem>{quoteProblem || minimumProblem}</Problem>{quoting && <p role="status">Updating order totals...</p>}
       {canApplyCoupon && !checkoutProblem && <details className="checkout-coupon">
         <summary className="text-link">{t('Apply coupon')}</summary>
-        <form onSubmit={event => {
+        <form onSubmit={async event => {
           event.preventDefault()
-          const quote = quoteCoupon(db, tenant, couponCode, totals.merchandise)
-          if ('error' in quote) { setCouponError(quote.error); return }
+          const result = await groceryApi.quote(tenant.id,
+            hasLocation ? { area: quoteArea, city: quoteCity, pin: quotePin } : undefined, couponCode)
+          if (!result.data?.coupon) { setCouponError(result.error || 'Enter a valid coupon.'); return }
           setCouponError('')
-          setAppliedCode(quote.coupon.code)
-          setCouponCode(quote.coupon.code)
+          setQuoteProblem('')
+          setQuote(result.data)
+          setAppliedCode(result.data.coupon.code)
+          setCouponCode(result.data.coupon.code)
         }}>
           <label className="field"><span>{t('Coupon code')}</span>
             <input value={couponCode} onChange={event => { setCouponCode(event.target.value); setCouponError('') }} autoComplete="off" maxLength={32} required/>

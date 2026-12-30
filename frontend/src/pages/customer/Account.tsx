@@ -8,7 +8,7 @@ import { CustomerCancelOrder, OrderStatusBadge, OrderSummary } from '../../compo
 import { DataForm } from '../../components/forms/Fields'
 import { toast, useDb, useSession, useTenant } from '../../hooks/useApp'
 import { addressLabel } from '../../services/commerce'
-import { mockApi } from '../../services/mockApi'
+import { groceryApi, tenantScope } from '../../services/groceryApi'
 import { orderWhatsAppMessage, whatsAppChatUrl } from '../../services/orderWhatsApp'
 import { currentOrderStatus } from '../../types/domain'
 import type { Address, Order } from '../../types/domain'
@@ -66,8 +66,8 @@ export function Profile() {
     <DataForm schema={profileSchema} initial={{ name: customer.name, mobile: customer.mobile, email: customer.email }} fields={[
       { name: 'name', label: 'Full name', autoComplete: 'name' }, { name: 'mobile', label: 'Mobile number', type: 'tel', autoComplete: 'tel' },
       { name: 'email', label: 'Email address', type: 'email', autoComplete: 'email', wide: true, required: true },
-    ]} label={t("Save profile")} submit={values => {
-      const error = mockApi.saveCustomer({ ...customer, ...values })
+    ]} label={t("Save profile")} submit={async values => {
+      const error = await groceryApi.saveCustomer(customer.tenantId, { ...customer, ...values })
       if (!error) toast('Profile updated')
       return error
     }}/></section>
@@ -81,7 +81,7 @@ export function Profile() {
         { name: 'next', label: 'New password', type: 'password', wide: true, autoComplete: 'new-password' },
         { name: 'confirm', label: 'Confirm new password', type: 'password', wide: true, autoComplete: 'new-password' },
       ]} label={t("Save password")} submit={async values => {
-        const error = await mockApi.changeCustomerPassword(customer, values.current, values.next)
+        const error = await groceryApi.changePassword(tenantScope(customer.tenantId, 'customer'), values.current, values.next)
         if (error) return error
         setChangingPassword(false)
         toast('Password updated')
@@ -102,16 +102,16 @@ export function Addresses() {
       <button className="link-btn" onClick={() => setEditing(item)}>{t("Edit address")}</button><button className="link-btn danger-text" onClick={() => { setConfirm(item); setProblem('') }}>{t("Remove")}</button>
     </div></article>)}</div> : <Empty title={t("No saved addresses")} detail={t("Add an address to fill checkout faster.")}/>}
     {editing && <Dialog title={editing === 'new' ? t("Add address") : t("Edit address")} close={() => setEditing(undefined)}>
-      <DataForm schema={addressSchema} initial={editing === 'new' ? blankAddress : editing} fields={addressFields} label={t("Save address")} submit={values => {
+      <DataForm schema={addressSchema} initial={editing === 'new' ? blankAddress : editing} fields={addressFields} label={t("Save address")} submit={async values => {
         const address = { ...values, id: editing === 'new' ? makeId() : editing.id }
         const addresses = editing === 'new' ? [...customer.addresses, address] : customer.addresses.map(item => item.id === address.id ? address : item)
-        const error = mockApi.saveCustomer({ ...customer, addresses })
+        const error = await groceryApi.saveCustomer(customer.tenantId, { ...customer, addresses })
         if (error) return error
         toast('Address saved'); setEditing(undefined)
       }}/></Dialog>}
     {confirm && <Dialog title={t("Remove saved address?")} close={() => setConfirm(undefined)}><p>{addressLabel(confirm)}</p><Problem>{problem}</Problem>
-      <button className="btn danger" onClick={() => {
-        const error = mockApi.saveCustomer({ ...customer, addresses: customer.addresses.filter(item => item.id !== confirm.id) })
+      <button className="btn danger" onClick={async () => {
+        const error = await groceryApi.saveCustomer(customer.tenantId, { ...customer, addresses: customer.addresses.filter(item => item.id !== confirm.id) })
         if (error) { setProblem(error); return }
         toast('Address removed'); setConfirm(undefined)
       }}>{t("Remove address")}</button></Dialog>}
@@ -169,8 +169,8 @@ export function CustomerOrder({ success = false }: { success?: boolean }) {
   if (success) return <><section className="success-banner"><CheckCircle2 size={34}/><h1>{t('Order placed')}</h1><p>{t('Order {id} · {store}', { id: order.id, store: name(tenant) })}</p>
     <div className="row"><Link className="btn primary" to={joinRoute(base)}>{t('Continue shopping')}</Link><Link className="btn secondary" to={base + '/my-orders/' + order.id}>{t('View order')}</Link></div></section>
     {details}</>
-  return <AccountShell customerName={customer.name} title={t('Order {id}', { id: order.id })} action={<><CustomerCancelOrder key={order.id} order={order}/><button className="btn primary" onClick={() => {
-    const { error, skipped } = mockApi.reorder(tenant.id, customer.id, order.id)
+  return <AccountShell customerName={customer.name} title={t('Order {id}', { id: order.id })} action={<><CustomerCancelOrder key={order.id} order={order}/><button className="btn primary" onClick={async () => {
+    const { error, skipped } = await groceryApi.reorder(tenant.id, order.id)
     setProblem([error, ...skipped].filter(Boolean).join(' '))
     if (!error) navigate(base + '/cart', { state: { skipped } })
   }}>{t('Reorder')}</button></>}><Problem>{problem}</Problem>{details}</AccountShell>

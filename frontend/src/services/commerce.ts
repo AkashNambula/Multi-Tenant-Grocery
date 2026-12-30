@@ -1,5 +1,4 @@
-import type { CartItem, Database, DeliveryLocation, Intent, Order, Product, Tenant, Variant } from '../types/domain'
-import { takingOrders } from './storeHours'
+import type { CartItem, Database, DeliveryLocation, Order, Product, Tenant, Variant } from '../types/domain'
 import { round } from '../utils/format'
 
 export const cartKey = (tenantId: string, customerId?: string) => tenantId + '::' + (customerId ?? 'guest')
@@ -58,26 +57,6 @@ export function validateLine(db: Database, tenantId: string, line: CartItem, car
     if (line.quantity > stock) return 'Only ' + Math.max(0, Math.floor(stock)) + ' in stock.'
     if (line.quantity + usedByOtherLines > product.max) return 'Maximum quantity is ' + product.max + '.'
   }
-  return ''
-}
-
-export function addLine(db: Database, customerId: string | undefined, intent: Intent): string {
-  const tenant = db.tenants.find(item => item.id === intent.tenantId && takingOrders(item))
-  if (!tenant) return 'This store is currently unavailable.'
-  if (customerId !== undefined && !db.customers.some(customer => customer.id === customerId && customer.tenantId === tenant.id)) return 'Sign in to this store to shop.'
-  const key = cartKey(tenant.id, customerId)
-  const current = db.carts[key] ?? []
-  const matching = current.find(item => sameLine(item, intent))
-  if (intent.weightGrams !== undefined) {
-    const problem = validateLine(db, tenant.id, intent, current)
-    if (problem) return problem
-  }
-  const line: CartItem = { productId: intent.productId, variantId: intent.variantId, quantity: intent.quantity }
-  if (intent.weightGrams !== undefined) line.weightGrams = intent.weightGrams + (matching?.weightGrams ?? 0)
-  else line.quantity += matching?.quantity ?? 0
-  const problem = validateLine(db, tenant.id, line, current)
-  if (problem) return problem
-  db.carts[key] = matching ? current.map(item => sameLine(item, line) ? line : item) : [...current, line]
   return ''
 }
 

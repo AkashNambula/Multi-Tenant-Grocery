@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { Problem } from '../common/ui'
 import { StoredImage } from '../common/StoredImage'
 import { useTranslation } from '../common/Language'
-import { saveImage } from '../../services/images'
+import { saveImage, type UploadTarget } from '../../services/images'
 
 export type FieldSpec = {
   name: string; label: string; type?: 'number' | 'email' | 'password' | 'tel' | 'textarea' | 'select' | 'checkbox'
@@ -96,12 +96,12 @@ export function DataForm<S extends z.ZodType>({ schema, initial, fields, submit,
   </form>
 }
 
-export function ImageField({ value, change, label }: { value: string; change: (image: string) => void; label: string }) {
-  return <ImagePicker values={value ? [value] : []} change={images => change(images[0] ?? '')} label={label}/>
+export function ImageField({ value, change, label, target }: { value: string; change: (image: string) => void; label: string; target: UploadTarget }) {
+  return <ImagePicker target={target} values={value ? [value] : []} change={images => change(images[0] ?? '')} label={label}/>
 }
 
-export function ImagePicker({ values, change, label, multiple = false, maxImages = 8 }: {
-  values: string[]; change: (images: string[]) => void; label: string; multiple?: boolean; maxImages?: number
+export function ImagePicker({ target, values, change, label, multiple = false, maxImages = 8 }: {
+  target: UploadTarget; values: string[]; change: (images: string[]) => void; label: string; multiple?: boolean; maxImages?: number
 }) {
   const [problem, setProblem] = useState('')
   const t = useTranslation()
@@ -111,8 +111,8 @@ export function ImagePicker({ values, change, label, multiple = false, maxImages
     event.currentTarget.value = ''
     setProblem('')
     if (!files.length) return
-    if (files.some(file => !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type) || file.size > 2_000_000)) {
-      setProblem('Choose PNG, JPEG, WebP or GIF images up to 2 MB each.')
+    if (files.some(file => !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type) || file.size > 5 * 1024 * 1024)) {
+      setProblem('Choose PNG, JPEG, WebP or GIF images up to 5 MB each.')
       return
     }
     if (multiple && files.length + values.length > maxImages) {
@@ -121,10 +121,10 @@ export function ImagePicker({ values, change, label, multiple = false, maxImages
     }
     setLoading(true)
     try {
-      const images = await Promise.all(files.map(saveImage))
+      const images = await Promise.all(files.map(file => saveImage(file, target)))
       change(multiple ? [...values, ...images] : images)
-    } catch {
-      setProblem('The images could not be saved in this browser.')
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'The images could not be uploaded.')
     } finally {
       setLoading(false)
     }

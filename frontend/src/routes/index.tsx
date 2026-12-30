@@ -1,6 +1,7 @@
 import { useTranslation } from '../components/common/Language'
 import { lazy, Suspense, type ComponentType } from 'react'
 import { Link, Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { BackButton } from '../components/common/BackButton'
 import { Empty, PageHead } from '../components/common/ui'
 import { hasShopAccess, shopAdminHome, type ShopModule } from '../constants/shopAccess'
 import { useTenant } from '../hooks/useApp'
@@ -92,7 +93,7 @@ export function AppRoutes() {
   const { application, customerBase, shopBase, superBase } = site
   const errorTitle = { 'not-found': 'Store not found', unavailable: 'Store unavailable', unsupported: 'Unsupported hostname' } as const
   if (application === 'not-found' || application === 'unavailable' || application === 'unsupported') {
-    return <main className="shell"><Empty title={t(errorTitle[application])}><Link className="btn primary" to={businessHref(site)}>{t('Browse stores')}</Link></Empty></main>
+    return <main className="shell"><BackButton to={businessHref(site)}/><Empty title={t(errorTitle[application])}><Link className="btn primary" to={businessHref(site)}>{t('Browse stores')}</Link></Empty></main>
   }
   return <Suspense fallback={<div className="loading shell" role="status">{t('Loading…')}</div>}><Routes>
     {application === 'business' && <Route index element={<Directory/>}/>}
@@ -159,6 +160,6 @@ export function AppRoutes() {
         <Route path="addresses" element={<AccountAddresses/>}/>
       </Route>
     </Route>}
-    <Route path="*" element={<main className="shell"><Empty title={t("Page unavailable")}><Link className="btn primary" to={businessHref(site)}>{t("Browse stores")}</Link></Empty></main>}/>
+    <Route path="*" element={<main className="shell"><BackButton to={businessHref(site)}/><Empty title={t("Page unavailable")}><Link className="btn primary" to={businessHref(site)}>{t("Browse stores")}</Link></Empty></main>}/>
   </Routes></Suspense>
 }

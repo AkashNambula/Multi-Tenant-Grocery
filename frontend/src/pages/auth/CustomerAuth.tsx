@@ -4,16 +4,12 @@ import { Link, Navigate, useNavigate, useLocation, Outlet } from 'react-router-d
 import { ArrowLeft } from 'lucide-react'
 import { z } from 'zod'
 import { DataForm } from '../../components/forms/Fields'
-import { Dialog } from '../../components/common/ui'
 import { StoreBrand } from '../../components/common/StoreBrand'
 import type { CheckoutAuthState } from '../../features/cart/checkoutState'
 import { useTenantSite } from '../../context/TenantSite'
 import { customerReturnPath, joinRoute } from '../../services/tenantUrls'
 import { toast, useDb, useSession, useTenant } from '../../hooks/useApp'
-import { customerSignIn, demoCustomer, demoPassword, mockApi } from '../../services/mockApi'
-import { setSession, store } from '../../store'
-import type { Customer } from '../../types/domain'
-import { makeId } from '../../utils/format'
+import { groceryApi, register, signIn, signOut } from '../../services/groceryApi'
 import { customerEmail, mobile, password, required } from '../../validations/forms'
 
 const loginSchema = z.object({ identifier: required, password: z.string().min(1, 'This field is required.'), remember: z.boolean() })
@@ -26,7 +22,6 @@ export function CustomerAuth() {
   const site = useTenantSite()
   const db = useDb()
   const session = useSession('customer:' + tenant.id)
-  const [help, setHelp] = useState(false)
   const completing = useRef(false)
   const navigate = useNavigate()
   const location = useLocation()
@@ -36,21 +31,39 @@ export function CustomerAuth() {
   const returnedPath = customerReturnPath(site, authState?.returnTo) ?? joinRoute(base)
   const checkoutDraft = returnedPath === base + '/checkout' ? authState?.checkoutDraft : undefined
   const returnState = checkoutDraft ? { checkoutDraft } : undefined
-  if (session?.role === 'customer' && db.customers.some(item => item.id === session.id && item.tenantId === tenant.id)) return completing.current ? <div className="loading" role="status">{t('Opening storefront…')}</div> : <Navigate to={returnedPath} state={returnState} replace/>
-  const pending = db.intents[tenant.id]
-  const hasDemoAccount = db.customers.some(item => item.tenantId === tenant.id && item.email === demoCustomer && !item.credential)
-  async function finish(customer: Customer, remember = false, registrationPassword?: string) {
-    const result = await mockApi.authenticate(tenant.id, customer, registrationPassword)
-    if (result.error) return result.error
-    completing.current = true
-    store.dispatch(setSession({ key: 'customer:' + tenant.id, session: { role: 'customer', id: customer.id, tenantId: tenant.id, remember } }))
-    const { restored } = result
-    if (result.cartProblem) toast(result.cartProblem, 'error')
-    else if (restored) toast('Signed in and item added to cart', 'cart-success')
-    else toast('Signed in')
-    const original = customerReturnPath(site, restored?.returnTo) ?? returnedPath
-    const destination = checkoutDraft ? returnedPath : restored && restored.destination !== 'shop' ? base + '/' + restored.destination : original
+  const pending = authState?.intent?.tenantId === tenant.id ? authState.intent : undefined
+  const [restoring, setRestoring] = useState(false)
+  const complete = async () => {
+    if (pending) {
+      setRestoring(true)
+      const problem = await groceryApi.addToCart(pending, pending.actionId)
+      if (problem) {
+        toast(problem, 'error')
+        navigate(returnedPath, { replace: true, state: returnState })
+        return
+      }
+      toast('Signed in and item added to cart', 'cart-success')
+    } else toast('Signed in')
+    const destination = !checkoutDraft && pending && pending.destination !== 'shop' ? base + '/' + pending.destination : returnedPath
     navigate(destination, { replace: true, state: returnState })
+  }
+  const restore = useRef(complete)
+  restore.current = complete
+  useEffect(() => {
+    if (!session || !pending || completing.current) return
+    completing.current = true
+    void restore.current()
+  }, [session, pending])
+  if (session?.role === 'customer' && db.customers.some(item => item.id === session.id && item.tenantId === tenant.id)) {
+    if (completing.current || restoring || pending) return <div className="loading" role="status">{t('Opening storefront…')}</div>
+    return <Navigate to={returnedPath} state={returnState} replace/>
+  }
+  async function finish(result: () => Promise<{ error: string }>) {
+    if (completing.current) return
+    completing.current = true
+    const response = await result()
+    if (response.error) { completing.current = false; return response.error }
+    await complete()
   }
 
   return <div className="customer-auth-shell">
@@ -75,21 +88,16 @@ export function CustomerAuth() {
           { name: 'email', label: 'Email address', type: 'email', wide: true, autoComplete: 'email', required: true },
           { name: 'password', label: 'Password', type: 'password', autoComplete: 'new-password', hint: 'Use at least 8 characters.' },
           { name: 'confirm', label: 'Confirm password', type: 'password', autoComplete: 'new-password' },
-        ]} label={t("Create account")} submit={values => finish({ tenantId: tenant.id, id: makeId(), name: values.name, mobile: values.mobile, email: values.email, addresses: [] }, false, values.password)}/>
+        ]} label={t("Create account")} submit={values => finish(() => register(tenant.id, { name: values.name, mobile: values.mobile, email: values.email, password: values.password }))}/>
         : <DataForm key="login" schema={loginSchema} initial={{ identifier: '', password: '', remember: false }} fields={[
           { name: 'identifier', label: 'Email or mobile number', wide: true, autoComplete: 'username' },
           { name: 'password', label: 'Password', type: 'password', wide: true, autoComplete: 'current-password' },
           { name: 'remember', label: 'Remember me', type: 'checkbox', wide: true },
-        ]} label={t("Sign in")} submit={async values => {
-          const customer = await customerSignIn(db, tenant.id, values.identifier, values.password)
-          if (!customer) return 'Email, mobile number or password is incorrect.'
-          return finish(customer, values.remember)
-        }}><div className="wide row customer-auth-help">
-          {hasDemoAccount && <button type="button" className="link-btn" onClick={() => setHelp(true)}>{t("Demo account access")}</button>}
+        ]} label={t("Sign in")} submit={values => finish(() => signIn({ role: 'customer', slug: tenant.slug }, values.identifier, values.password, values.remember))}>
+          <div className="wide row customer-auth-help">
           <Link className="text-link customer-auth-recovery" to={base + '/forgot-password'} state={location.state}>{t('Forgot password?')}</Link>
         </div></DataForm>}
         <div className="customer-auth-switch"><Link className="text-link" state={location.state} replace={!!checkoutDraft} to={base + (registering ? '/login' : '/login?mode=register')}>{registering ? t("Already registered? Sign in") : t("New customer? Create an account")}</Link></div>
-        {help && <Dialog title={t("Demo account access")} close={() => setHelp(false)}><p>{t("Demo email")} <strong>{demoCustomer}</strong><br/>{t("Demo password")} <strong>{demoPassword}</strong></p></Dialog>}
       </div>
     </section>
   </div>
@@ -117,9 +125,10 @@ export function CustomerLogout() {
   const { customerBase } = useTenantSite()
   const navigate = useNavigate()
   useEffect(() => {
-    store.dispatch(setSession({ key: 'customer:' + tenant.id }))
-    toast('Signed out')
-    navigate(joinRoute(customerBase), { replace: true })
-  }, [navigate, tenant.id, customerBase])
+    void signOut({ role: 'customer', slug: tenant.slug }).then(error => {
+      toast(error || 'Signed out', error ? 'error' : undefined)
+      navigate(joinRoute(customerBase), { replace: true })
+    })
+  }, [navigate, tenant.slug, customerBase])
   return <div className="loading" role="status">{t('Signing out…')}</div>
 }

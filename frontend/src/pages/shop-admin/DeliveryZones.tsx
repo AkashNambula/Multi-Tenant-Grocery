@@ -3,7 +3,7 @@ import { Badge, Dialog, Problem } from '../../components/common/ui'
 import { DataForm } from '../../components/forms/Fields'
 import { Table } from '../../components/tables/Table'
 import { deliveryKey } from '../../services/commerce'
-import { mockApi } from '../../services/mockApi'
+import { groceryApi } from '../../services/groceryApi'
 import { toast } from '../../hooks/useApp'
 import type { DeliveryRule, Tenant } from '../../types/domain'
 import { money } from '../../utils/format'
@@ -14,7 +14,7 @@ export function DeliveryZones({ tenant }: { tenant: Tenant }) {
   const [deleting, setDeleting] = useState<DeliveryRule>()
   const [problem, setProblem] = useState('')
   const update = (original: DeliveryRule | undefined, values?: DeliveryRule) =>
-    mockApi.updateDeliveryZone(tenant.id, original && deliveryKey(original), values)
+    groceryApi.updateDeliveryZone(tenant.id, original && deliveryKey(original), values)
 
   return <section className="panel editor-panel" aria-labelledby="delivery-zones-heading">
     <div className="between">
@@ -32,8 +32,8 @@ export function DeliveryZones({ tenant }: { tenant: Tenant }) {
       { title: 'Status', cell: zone => <Badge tone={zone.active === false ? 'gray' : 'green'}>{zone.active === false ? 'Inactive' : 'Active'}</Badge> },
       { title: 'Actions', cell: zone => <div className="row">
         <button className="link-btn" onClick={() => setEditing(zone)}>Edit</button>
-        <button className="link-btn" onClick={() => {
-          const error = update(zone, { ...zone, active: zone.active === false })
+        <button className="link-btn" onClick={async () => {
+          const error = await update(zone, { ...zone, active: zone.active === false })
           toast(error || 'Delivery zone updated', error ? 'error' : undefined)
         }}>{zone.active === false ? 'Activate' : 'Deactivate'}</button>
         <button className="link-btn danger-text" onClick={() => { setProblem(''); setDeleting(zone) }}>Delete</button>
@@ -48,8 +48,8 @@ export function DeliveryZones({ tenant }: { tenant: Tenant }) {
           { name: 'delivery', label: 'Delivery charge', type: 'number' },
           { name: 'minimum', label: 'Minimum order', type: 'number' },
           { name: 'active', label: 'Zone is active', type: 'checkbox' },
-        ]} label="Save zone" submit={values => {
-          const error = update(editing === 'new' ? undefined : editing, values)
+        ]} label="Save zone" submit={async values => {
+          const error = await update(editing === 'new' ? undefined : editing, values)
           if (error) return error
           setEditing(undefined)
           toast('Delivery zone saved')
@@ -57,8 +57,8 @@ export function DeliveryZones({ tenant }: { tenant: Tenant }) {
     </Dialog>}
     {deleting && <Dialog title="Delete delivery zone?" close={() => setDeleting(undefined)}>
       <p>{deleting.area}, {deleting.city}, {deleting.pin}</p><Problem>{problem}</Problem>
-      <button className="btn danger" onClick={() => {
-        const error = update(deleting)
+      <button className="btn danger" onClick={async () => {
+        const error = await update(deleting)
         if (error) { setProblem(error); return }
         setDeleting(undefined)
         toast('Delivery zone deleted')

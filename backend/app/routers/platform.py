@@ -1,0 +1,89 @@
+from fastapi import APIRouter, Query, Request
+from sqlalchemy import func, or_, select
+
+from .. import models as m, schemas as s
+from ..auth import require
+from ..dependencies import Db
+from ..repositories import audit, fail
+from ..services import stores, views
+
+router = APIRouter(prefix="/platform", tags=["Super Admin"])
+
+
+@router.get("/workspace")
+def workspace(request: Request, db: Db):
+    require(request, db, "super-admin")
+    result = views.empty(db, private=True)
+    result["tenants"] = [views.store_view(db, store, scope="platform") for store in
+                         db.scalars(select(m.Store).order_by(m.Store.created_at, m.Store.id))]
+    return result
+
+
+@router.get("/stores")
+def search_stores(request: Request, db: Db, q: str = Query("", max_length=200), active: bool | None = None,
+                  page: int = Query(1, ge=1, le=100000), size: int = Query(20, ge=1, le=100)):
+    require(request, db, "super-admin")
+    conditions = []
+    if q:
+        conditions.append(or_(m.Store.name.contains(q, autoescape=True), m.Store.slug.contains(q, autoescape=True),
+                              m.Store.details["owner"].as_string().contains(q, autoescape=True)))
+    if active is not None:
+        conditions.append(m.Store.active.is_(active))
+    query = select(m.Store).where(*conditions).order_by(m.Store.created_at, m.Store.id)
+    count = db.scalar(select(func.count()).select_from(m.Store).where(*conditions))
+    return {"items": [views.store_view(db, row, scope="platform") for row in db.scalars(query.offset((page-1)*size).limit(size))],
+            "page": page, "count": count}
+
+
+@router.put("/stores/{store_id}")
+def save_store(store_id: s.Id, request: Request, values: s.StoreWrite, db: Db):
+    actor = require(request, db, "super-admin")
+    if store_id != values.id:
+        fail("Invalid store ID.")
+    store = stores.save_store(db, actor, values)
+    audit(db, actor, "save_store", store.id, store)
+    return {"id": store.id, "slug": store.slug}
+
+
+def platform_store(db, store_id):
+    row = db.get(m.Store, store_id, with_for_update=True)
+    if not row:
+        fail("Store unavailable.", 404)
+    return row
+
+
+@router.patch("/stores/{store_id}/activation", status_code=204)
+def activate(store_id: s.Id, request: Request, values: s.Activation, db: Db):
+    actor = require(request, db, "super-admin")
+    store = platform_store(db, store_id)
+    stores.toggle_store(db, store, values.active)
+    audit(db, actor, "activate_store" if values.active else "deactivate_store", store.id, store)
+
+
+@router.patch("/stores/{store_id}/theme", status_code=204)
+def theme(store_id: s.Id, request: Request, values: s.ThemeEdit, db: Db):
+    actor = require(request, db, "super-admin")
+    store = platform_store(db, store_id)
+    stores.change_theme(store, values)
+    audit(db, actor, "store_theme", store.id, store)
+
+
+@router.put("/settings", status_code=204)
+def settings(request: Request, values: s.PlatformProfile, db: Db):
+    actor = require(request, db, "super-admin")
+    row = db.get(m.PlatformSettings, 1, with_for_update=True)
+    if row:
+        row.name, row.email = values.name, values.email
+    else:
+        db.add(m.PlatformSettings(id=1, name=values.name, email=values.email))
+    audit(db, actor, "platform_settings", "platform")
+
+
+@router.get("/statistics")
+def statistics(request: Request, db: Db):
+    require(request, db, "super-admin")
+    stores = dict(db.execute(select(m.Store.active, func.count()).group_by(m.Store.active)).all())
+    admins = dict(db.execute(select(m.StoreUser.active, func.count()).where(m.StoreUser.role == "shop-admin")
+                             .group_by(m.StoreUser.active)).all())
+    return {"stores": sum(stores.values()), "activeStores": stores.get(True, 0),
+            "shopAdmins": sum(admins.values()), "enabledShopAdmins": admins.get(True, 0)}

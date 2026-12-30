@@ -5,7 +5,7 @@ import { DataForm } from '../../components/forms/Fields'
 import { Table } from '../../components/tables/Table'
 import { toast, useDb, useTenant } from '../../hooks/useApp'
 import { couponSchema } from '../../services/coupons'
-import { mockApi } from '../../services/mockApi'
+import { groceryApi } from '../../services/groceryApi'
 import type { Coupon } from '../../types/domain'
 import { money } from '../../utils/format'
 
@@ -37,8 +37,8 @@ export function Coupons() {
         ] },
         { name: 'value', label: 'Discount amount', type: 'number' },
         { name: 'active', label: 'Coupon is active', type: 'checkbox', wide: true },
-      ]} label="Save coupon" submit={values => {
-        const problem = mockApi.saveCoupon(tenant.id, values, coupon?.id)
+      ]} label="Save coupon" submit={async values => {
+        const problem = await groceryApi.saveCoupon(tenant.id, values, coupon?.id)
         if (problem) return problem
         setEditing(undefined)
         toast('Coupon saved')

@@ -24,7 +24,6 @@ export const canCustomerCancel = (status: SavedOrderStatus) =>
   ['Order received', 'Packed', 'Delivery partner assigned'].includes(currentOrderStatus(status))
 
 export type Role = 'super-admin' | 'shop-admin' | 'customer'
-export type PasswordCredential = { salt: string; hash: string }
 export type DeliveryLocation = Pick<Address, 'area' | 'city' | 'pin'>
 export type DeliveryRule = DeliveryLocation & { delivery: number; minimum: number; active?: boolean }
 export type Availability = 'automatic' | 'open' | 'closed'
@@ -32,9 +31,9 @@ export type Tenant = {
   id: string; slug: string; name: string; owner: string; mobile: string; email: string; whatsapp: string
   address: string; logo: string; username: string; active: boolean; available: boolean
   delivery: number; minimum: number; freeAbove: number; hours: string
-  banner?: string; deliveryAreas?: string[]; deliveryRules?: DeliveryRule[]; availability?: Availability; adminEnabled?: boolean; adminRevision?: string
+  banner?: string; deliveryAreas?: string[]; deliveryRules?: DeliveryRule[]; availability?: Availability; adminEnabled?: boolean
   nameTe?: string
-  adminModules?: ShopModule[]; adminCredential?: PasswordCredential
+  adminModules?: ShopModule[]
   theme?: StoreThemeId; previousTheme?: StoreThemeId
   createdAt?: string
 }
@@ -50,10 +49,10 @@ export type Product = {
   images?: string[]; archived?: boolean; createdAt?: string
 }
 export type Address = { id: string; house: string; street: string; landmark: string; area: string; city: string; state: string; pin: string }
-export type Customer = { id: string; tenantId: string; name: string; mobile: string; email: string; addresses: Address[]; credential?: PasswordCredential }
+export type Customer = { id: string; tenantId: string; name: string; mobile: string; email: string; addresses: Address[] }
 export type CartItem = { productId: string; variantId: string; quantity: number; weightGrams?: number }
 export type Intent = CartItem & { tenantId: string; destination: 'cart' | 'shop' | 'checkout'; returnTo?: string }
-export type Session = { role: Role; id: string; tenantId?: string; remember?: boolean; accessRevision?: string }
+export type Session = { role: Role; id: string; tenantId?: string; remember?: boolean }
 export type OrderItem = CartItem & { name: string; nameTe?: string; pack: string; price: number; mrp: number }
 export type Coupon = { id: string; tenantId: string; name: string; code: string; kind: 'percentage' | 'fixed'; value: number; active: boolean }
 export type OrderCoupon = Pick<Coupon, 'code' | 'name'> & { amount: number }
@@ -62,6 +61,7 @@ export type Order = {
   instructions: string; notes: string; items: OrderItem[]; subtotal: number; discount: number
   coupon?: OrderCoupon
   delivery: number; total: number; status: SavedOrderStatus; payment: 'Cash on Delivery'; date: string
+  history?: { status: OrderStatus; date: string }[]
 }
 export type ProductReview = {
   id: string; tenantId: string; productId: string; customerId: string; orderId: string
@@ -70,10 +70,11 @@ export type ProductReview = {
 export type StockEvent = { id: string; tenantId: string; product: string; pack: string; from: number; to: number; date: string; reason?: string }
 export type Database = {
   tenants: Tenant[]; categories: Category[]; products: Product[]; customers: Customer[]; orders: Order[]
-  stock: StockEvent[]; carts: Record<string, CartItem[]>; intents: Record<string, Intent>
+  stock: StockEvent[]; carts: Record<string, CartItem[]>
   superSettings: { name: string; email: string }
   coupons?: Coupon[]
   reviews?: ProductReview[]
   wishlists?: Record<string, string[]>
-  demoPhotoCount?: number
+  sampleReviews?: Record<string, { rating: number; text: string }>
+  salesCounts?: Record<string, number>
 }

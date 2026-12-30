@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { extname, resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 import { createServer } from 'vite'
@@ -10,10 +10,9 @@ const vite = await createServer({
   server: { middlewareMode: true, ws: false, watch: null, preTransformRequests: false },
 })
 try {
-  const { createSeed } = await vite.ssrLoadModule('/src/mocks/seed.ts')
   const { migrateSeedSlugs, resolveTenant, suggestStoreSlug, validateStoreSlug } = await vite.ssrLoadModule('/src/services/tenantResolver.ts')
   const { storeUrls } = await vite.ssrLoadModule('/src/services/tenantUrls.ts')
-  const { tenants, products } = createSeed()
+  const { tenants, products } = JSON.parse(readFileSync(new URL('../../backend/data/demo.json', import.meta.url), 'utf8'))
   const { takingOrders } = await vite.ssrLoadModule('/src/services/storeHours.ts')
   const { packStockStatus, deliveryRule } = await vite.ssrLoadModule('/src/services/commerce.ts')
   assert.equal(takingOrders(tenants[0], new Date('2026-12-30T02:29:00Z')), false)
@@ -85,9 +84,11 @@ assert(existsSync(resolve(dist, 'index.html')), 'Run npm run build before testin
 const browser = await chromium.launch({ executablePath: chrome })
 try {
   const context = await browser.newContext()
-  // Serve the same build at every simulated origin without DNS or network calls.
-  await context.route('**/*', route => {
-    const { pathname } = new URL(route.request().url())
+  const apiUpstream = process.env.API_UPSTREAM ?? 'http://127.0.0.1:8000'
+  // Serve the build at simulated hostnames and forward API requests to the local service.
+  await context.route('**/*', async route => {
+    const { hostname, pathname, search } = new URL(route.request().url())
+    if (hostname === 'api.onevisit.site' && pathname.startsWith('/api/')) return route.fulfill({ response: await route.fetch({ url: apiUpstream + pathname + search }) })
     const path = resolve(dist, '.' + pathname)
     const asset = path.startsWith(dist + (process.platform === 'win32' ? '\\' : '/')) && existsSync(path) && extname(path)
     if (asset) return route.fulfill({ path })
@@ -124,7 +125,7 @@ try {
   await heading('Basmati Rice').waitFor()
   const heart = page.getByRole('button', { name: 'Save Basmati Rice to wishlist', exact: true })
   await heart.click()
-  assert.equal(await heart.getAttribute('aria-pressed'), 'true')
+  await page.locator('button[aria-pressed="true"][aria-label="Save Basmati Rice to wishlist"]').waitFor()
   await page.getByRole('link', { name: 'Wishlist', exact: true }).click()
   await heading('Wishlist').waitFor()
   await page.reload()
