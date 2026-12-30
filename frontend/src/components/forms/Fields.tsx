@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { useForm, type FieldValues, type Path, type UseFormRegister } from 'react-hook-form'
 import { z } from 'zod'
@@ -43,14 +43,25 @@ export function Field<T extends FieldValues>({ spec, register, error, onChange }
   </label>
 }
 
-export function DataForm<S extends z.ZodType>({ schema, initial, fields, submit, label, children, onFieldChange, beforeValidate }: {
+export function DataForm<S extends z.ZodType>({ schema, initial, fields, submit, label, children, onFieldChange, beforeValidate, syncedFields }: {
   schema: S; initial: Record<string, string | number | boolean>; fields: FieldSpec[]
   submit: (value: z.output<S>) => string | void | Promise<string | void>; label: string; children?: ReactNode
   onFieldChange?: (name: string, value: string, setValue: (name: string, value: string) => void) => void
+  syncedFields?: Record<string, string>
   beforeValidate?: (values: Record<string, string | number | boolean>) => void
 }) {
   const t = useTranslation()
   const form = useForm<Record<string, string | number | boolean>>({ defaultValues: initial })
+  const previousSyncedFields = useRef(syncedFields)
+  const { setValue, clearErrors } = form
+  useEffect(() => {
+    if (previousSyncedFields.current === syncedFields) return
+    previousSyncedFields.current = syncedFields
+    for (const [field, value] of Object.entries(syncedFields ?? {})) {
+      setValue(field, value)
+      clearErrors(field)
+    }
+  }, [syncedFields, setValue, clearErrors])
   const [problem, setProblem] = useState('')
   const onSubmit = form.handleSubmit(async value => {
     form.clearErrors()

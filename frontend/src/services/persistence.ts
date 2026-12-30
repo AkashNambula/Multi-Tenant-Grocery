@@ -28,11 +28,24 @@ export function readDatabase(): Database | undefined {
 export function saveDatabase(db: Database) {
   localStorage.setItem(dataKey, JSON.stringify(db))
 }
+const deliveryAreaKey = (tenantId: string) => 'dailybasket.area.' + tenantId
+const deliveryAreaEvent = 'dailybasket.delivery-area'
 export function loadDeliveryArea(tenantId: string) {
-  try { return sessionStorage.getItem('dailybasket.area.' + tenantId) ?? '' } catch { return '' }
+  const key = deliveryAreaKey(tenantId)
+  try { return localStorage.getItem(key) ?? sessionStorage.getItem(key) ?? '' } catch { return '' }
 }
 export function saveDeliveryArea(tenantId: string, area: string) {
-  try { sessionStorage.setItem('dailybasket.area.' + tenantId, area); return true } catch { return false }
+  try { localStorage.setItem(deliveryAreaKey(tenantId), area) } catch { return false }
+  window.dispatchEvent(new Event(deliveryAreaEvent))
+  return true
+}
+export function subscribeDeliveryArea(notify: () => void) {
+  window.addEventListener(deliveryAreaEvent, notify)
+  window.addEventListener('storage', notify)
+  return () => {
+    window.removeEventListener(deliveryAreaEvent, notify)
+    window.removeEventListener('storage', notify)
+  }
 }
 export function loadSessions(): Sessions {
   return { ...readSessions(() => localStorage.getItem(rememberedKey)), ...readSessions(() => sessionStorage.getItem(sessionKey)) }

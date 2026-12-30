@@ -7,7 +7,7 @@ import { ArrowUpRight, Boxes, CircleCheck, ClipboardList, Package, Store, Triang
 import { Badge, Dialog, Empty, PageHead, Pager } from '../../components/common/ui'
 import { OrderStatusBadge, OrdersTable } from '../../components/common/Orders'
 import { Table } from '../../components/tables/Table'
-import { useDb, useTenant } from '../../hooks/useApp'
+import { useDb, useTakingOrders, useTenant } from '../../hooks/useApp'
 import { money } from '../../utils/format'
 import { currentOrderStatus, statuses, type Customer } from '../../types/domain'
 import { addressLabel, availableVariants, packLabel, packStockStatus, stockStatusTone } from '../../services/commerce'
@@ -27,11 +27,12 @@ export function Overview() {
   const t = useTranslation()
   const { name } = useCatalogText()
   const { tenant, products, orders } = useShopScope()
+  const takingOrders = useTakingOrders(tenant)
   const canView = (module: ShopModule) => hasShopAccess(tenant, module)
-  const open = orders.filter(order => order.status !== 'Delivered' && order.status !== 'Cancelled')
+  const open = orders.filter(order => !['Delivered', 'Cancelled', 'Delivery failed'].includes(order.status))
   const received = open.filter(order => currentOrderStatus(order.status) === 'Order received')
   const unavailable = products.flatMap(product => availableVariants(product).map(pack => ({
-    product, pack, status: packStockStatus(pack, product.low),
+    product, pack, status: packStockStatus(pack, product.low, product.min),
   }))).filter(item => item.status !== 'In stock')
   const out = unavailable.filter(item => item.status === 'Out of stock')
   const low = unavailable.filter(item => item.status === 'Low stock')
@@ -47,7 +48,7 @@ export function Overview() {
   ]
   return <><PageHead title={t("Dashboard")}/>
     <section className="workspace-banner"><div><p>{t("Store operations")}</p><h2>{name(tenant)}</h2></div>
-      <span className="workspace-indicator" data-open={tenant.available}><Store size={17} aria-hidden="true"/>{t(tenant.available ? "Accepting orders" : "Orders paused")}</span>
+      <span className="workspace-indicator" data-open={takingOrders}><Store size={17} aria-hidden="true"/>{t(takingOrders ? "Accepting orders" : "Orders paused")}</span>
     </section>
     {stats.length > 0 && <div className="stats-grid workspace-stats">{stats.map(({ label, value, Icon }) =>
       <article className="stat" key={label}><div className="stat-icon"><Icon size={19} aria-hidden="true"/></div><span>{t(label)}</span><strong>{value}</strong></article>,

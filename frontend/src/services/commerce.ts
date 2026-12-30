@@ -1,11 +1,12 @@
-import type { CartItem, Database, Intent, Order, Product, Tenant, Variant } from '../types/domain'
+import type { CartItem, Database, DeliveryLocation, Intent, Order, Product, Tenant, Variant } from '../types/domain'
+import { takingOrders } from './storeHours'
 import { round } from '../utils/format'
 
 export const cartKey = (tenantId: string, customerId?: string) => tenantId + '::' + (customerId ?? 'guest')
 export const packLabel = (variant: Pick<Variant, 'size' | 'unit'>) => variant.size + ' ' + variant.unit
 export const percentage = (variant: Variant) => variant.mrp ? Math.round((1 - variant.price / variant.mrp) * 100) : 0
-export const packStockStatus = (variant: Variant, low: number) =>
-  variant.stock === 0 ? 'Out of stock' : variant.stockOverride ?? (variant.stock <= low ? 'Low stock' : 'In stock')
+export const packStockStatus = (variant: Variant, low: number, minimum: number) =>
+  customerStock(variant) < minimum ? 'Out of stock' : variant.stockOverride ?? (variant.stock <= low ? 'Low stock' : 'In stock')
 export const stockStatusTone = (status: NonNullable<Variant['stockOverride']>) =>
   status === 'In stock' ? 'green' : status === 'Low stock' ? 'amber' : 'red'
 export const customerStock = (variant: Variant) => variant.stockOverride === 'Out of stock' ? 0 : variant.stock
@@ -14,8 +15,12 @@ export const sellable = (db: Database, product: Product) =>
 export const availableVariants = (product: Product) => product.variants.filter(item => !item.archived)
 export const productImages = (product: Product) => product.images ?? (product.image ? [product.image] : [])
 export const splitList = (value: string) => [...new Set(value.split(',').map(item => item.trim()).filter(Boolean))]
-export const deliversTo = (tenant: Tenant, area: string) =>
-  !tenant.deliveryAreas?.length || tenant.deliveryAreas.some(item => item.toLowerCase() === area.trim().toLowerCase())
+export const deliveryKey = ({ area, city, pin }: DeliveryLocation) =>
+  JSON.stringify([area, city, pin].map(value => value.trim().toLowerCase()))
+export const deliveryUnavailable = 'Delivery is unavailable. This store has no active delivery zones.'
+export const activeDeliveryZones = (tenant: Tenant) => (tenant.deliveryRules ?? []).filter(zone => zone.active !== false)
+export const deliveryRule = (tenant: Tenant, address?: DeliveryLocation) =>
+  address && activeDeliveryZones(tenant).find(rule => deliveryKey(rule) === deliveryKey(address))
 export const sameLine = (a: CartItem, b: CartItem) =>
   a.productId === b.productId && a.variantId === b.variantId && (a.weightGrams === undefined) === (b.weightGrams === undefined)
 export const lineKey = (line: CartItem) => line.productId + ':' + line.variantId + (line.weightGrams === undefined ? '' : ':weight')
@@ -57,7 +62,7 @@ export function validateLine(db: Database, tenantId: string, line: CartItem, car
 }
 
 export function addLine(db: Database, customerId: string | undefined, intent: Intent): string {
-  const tenant = db.tenants.find(item => item.id === intent.tenantId && item.active && item.available)
+  const tenant = db.tenants.find(item => item.id === intent.tenantId && takingOrders(item))
   if (!tenant) return 'This store is currently unavailable.'
   if (customerId !== undefined && !db.customers.some(customer => customer.id === customerId && customer.tenantId === tenant.id)) return 'Sign in to this store to shop.'
   const key = cartKey(tenant.id, customerId)
@@ -76,7 +81,8 @@ export function addLine(db: Database, customerId: string | undefined, intent: In
   return ''
 }
 
-export function summarize(db: Database, tenant: Tenant, cart: CartItem[]) {
+export function summarize(db: Database, tenant: Tenant, cart: CartItem[], address?: DeliveryLocation) {
+  const rule = deliveryRule(tenant, address)
   const items = cart.flatMap(line => {
     const resolved = resolveLine(db, tenant.id, line)
     if (!resolved) return []
@@ -87,8 +93,8 @@ export function summarize(db: Database, tenant: Tenant, cart: CartItem[]) {
   })
   const subtotal = round(items.reduce((sum, item) => sum + item.mrp * item.quantity, 0))
   const merchandise = round(items.reduce((sum, item) => sum + item.price * item.quantity, 0))
-  const delivery = !items.length || merchandise >= tenant.freeAbove ? 0 : tenant.delivery
-  return { items, subtotal, merchandise, discount: round(subtotal - merchandise), delivery, total: round(merchandise + delivery) }
+  const delivery = !items.length || merchandise >= tenant.freeAbove ? 0 : (rule?.delivery ?? tenant.delivery)
+  return { minimum: rule?.minimum ?? tenant.minimum, items, subtotal, merchandise, discount: round(subtotal - merchandise), delivery, total: round(merchandise + delivery) }
 }
 
 export const addressLabel = (address: Order['address']) =>

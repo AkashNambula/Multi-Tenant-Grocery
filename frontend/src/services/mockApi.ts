@@ -1,15 +1,17 @@
 import { store, transact } from '../store'
-import type { Address, CartItem, Category, Coupon, Customer, Database, Intent, Order, OrderCoupon, OrderStatus, PasswordCredential, Product, Session, Tenant, Variant } from '../types/domain'
-import { statuses, stockOverrides } from '../types/domain'
+import type { Address, CartItem, Category, Coupon, Customer, Database, DeliveryRule, Intent, Order, OrderCoupon, OrderStatus, PasswordCredential, Product, Session, Tenant, Variant } from '../types/domain'
+import { canCustomerCancel, currentOrderStatus, nextOrderStatuses, stockOverrides } from '../types/domain'
 import { makeId, round } from '../utils/format'
-import { addLine, adjustStock, cartKey, customWeightFloor, deliversTo, isKiloPack, packLabel, resolveLine, sameLine, stockUsed, summarize, validateLine, validStock, weightPack } from './commerce'
-import { addressSchema, amount, customerEmail, mobile, required } from '../validations/forms'
+import { activeDeliveryZones, addLine, adjustStock, cartKey, customWeightFloor, deliveryKey, deliveryRule, deliveryUnavailable, isKiloPack, packLabel, resolveLine, sameLine, stockUsed, summarize, validateLine, validStock, weightPack } from './commerce'
+import { addressSchema, amount, customerEmail, deliveryZoneSchema, mobile, required } from '../validations/forms'
 import { demoPassword, superUsername } from '../constants/demo'
 import { createCredential, matchesPassword } from './credentials'
 import { hasShopAccess } from '../constants/shopAccess'
 import { couponSchema, quoteCoupon } from './coupons'
 import { reviewSchema, type ReviewInput } from './reviews'
 import { validateStoreSlug } from './tenantResolver'
+import { takingOrders } from './storeHours'
+import { variantSchema } from '../validations/products'
 import { previewProductImport } from './productImport'
 import { isStoreTheme, storeThemeId, type StoreThemeId } from '../constants/storeThemes'
 
@@ -34,6 +36,25 @@ export async function adminSignIn(db: Database, username: string, password: stri
 export async function customerSignIn(db: Database, tenantId: string, identifier: string, password: string) {
   const customer = db.customers.find(item => item.tenantId === tenantId && (item.email.toLowerCase() === identifier.toLowerCase() || item.mobile === identifier))
   if (customer && await matchesPassword(password, customer.credential)) return customer
+}
+
+function cancelOrder(db: Database, order: Order) {
+  const lines = order.items.map(line => ({ line, found: resolveLine(db, order.tenantId, line) }))
+  if (lines.some(item => !item.found)) return 'Inventory for this order could not be restored.'
+  for (const { line, found } of lines) {
+    if (!found) continue
+    const updated = adjustStock(found.variant.stock, stockUsed(line))
+    db.stock.unshift(stockEvent(found.product, found.variant, found.variant.stock, updated, 'Cancelled order ' + order.id))
+    found.variant.stock = updated
+  }
+  order.status = 'Cancelled'
+}
+
+function orderTransaction(tenantId: string, orderId: string, change: (db: Database) => string | void) {
+  const commit = () => transact(change)
+  return navigator.locks
+    ? navigator.locks.request('dailybasket.order:' + JSON.stringify([tenantId, orderId]), commit)
+    : Promise.resolve(commit())
 }
 
 export const mockApi = {
@@ -161,7 +182,15 @@ export const mockApi = {
       if (grams != null && (!Number.isInteger(grams) || grams < customWeightFloor || grams > product.max * 1000 || !weightPack(product))) {
         return 'Custom weight requires a 1 Kg pack and a minimum between 100 g and the maximum purchase weight.'
       }
-      if (product.variants.some(variant => !validStock(variant, variant.stock))) return 'Enter a valid stock quantity.'
+      for (const variant of product.variants) {
+        const parsed = variantSchema.safeParse(variant)
+        if (!parsed.success) {
+          const previous = original?.variants.find(item => item.id === variant.id)
+          const unchangedLegacySize = previous?.size === variant.size && previous?.unit === variant.unit
+          const issue = parsed.error.issues.find(item => item.path[0] !== 'size' || !unchangedLegacySize)
+          if (issue) return issue.message
+        }
+      }
       const category = db.categories.find(item => item.id === product.categoryId && item.tenantId === product.tenantId && !item.archived)
       if (!category) return 'Choose a category from this store.'
       if (product.subcategory && !category.subcategories.includes(product.subcategory)) return 'Choose a subcategory from the selected category.'
@@ -200,11 +229,34 @@ export const mockApi = {
       product.active = active
     })
   },
-  saveStoreSettings(tenantId: string, settings: Partial<Pick<Tenant, 'name' | 'nameTe' | 'mobile' | 'email' | 'whatsapp' | 'address' | 'logo' | 'banner' | 'delivery' | 'minimum' | 'freeAbove' | 'hours' | 'available' | 'deliveryAreas'>>) {
+  saveStoreSettings(tenantId: string, settings: Partial<Pick<Tenant, 'name' | 'nameTe' | 'mobile' | 'email' | 'whatsapp' | 'address' | 'logo' | 'banner' | 'delivery' | 'minimum' | 'freeAbove' | 'hours' | 'available' | 'availability'>>) {
     return transact(db => {
-      const tenant = db.tenants.find(item => item.id === tenantId && item.active)
-      if (!tenant) return 'Store unavailable.'
+      const tenant = shopAdminTenant(db, store.getState().sessions['shop-admin'])
+      if (!tenant || tenant.id !== tenantId) return 'Store unavailable.'
+      const changesSettings = Object.keys(settings).some(key => key !== 'banner')
+      if ((changesSettings && !hasShopAccess(tenant, 'settings')) ||
+        ('banner' in settings && !hasShopAccess(tenant, 'banners'))) return 'You do not have access to change these store settings.'
       Object.assign(tenant, settings)
+    })
+  },
+  updateDeliveryZone(tenantId: string, original: string | undefined, values?: DeliveryRule) {
+    return transact(db => {
+      const tenant = shopAdminTenant(db, store.getState().sessions['shop-admin'])
+      if (!tenant || tenant.id !== tenantId || !hasShopAccess(tenant, 'settings')) return 'You do not have access to change these delivery zones.'
+      const zones = tenant.deliveryRules ?? []
+      const index = zones.findIndex(zone => deliveryKey(zone) === original)
+      if (original !== undefined && index < 0) return 'This delivery zone is no longer available.'
+      if (!values) {
+        if (index >= 0) zones.splice(index, 1)
+      } else {
+        const parsed = deliveryZoneSchema.safeParse({ ...values, active: values.active !== false })
+        if (!parsed.success) return parsed.error.issues[0].message
+        const key = deliveryKey(parsed.data)
+        if (zones.some((zone, position) => position !== index && deliveryKey(zone) === key)) return 'A zone already exists for this area, city and PIN.'
+        if (index < 0) zones.push(parsed.data)
+        else zones[index] = parsed.data
+      }
+      tenant.deliveryRules = zones
     })
   },
   archiveProduct(product: Product) {
@@ -317,14 +369,19 @@ export const mockApi = {
     })
   },
   reorder(tenantId: string, customerId: string, orderId: string) {
-    return transact(db => {
+    const skipped: string[] = []
+    const error = transact(db => {
+      const session = store.getState().sessions['customer:' + tenantId]
+      if (session?.role !== 'customer' || session.id !== customerId) return 'Sign in to reorder.'
       const order = db.orders.find(item => item.id === orderId && item.tenantId === tenantId && item.customerId === customerId)
       if (!order) return 'Order unavailable.'
       for (const line of order.items) {
         const problem = addLine(db, customerId, { ...line, tenantId, destination: 'cart' })
-        if (problem) return line.name + ': ' + problem
+        if (problem) skipped.push(line.name + ' (' + line.pack + '): ' + problem)
       }
+      if (skipped.length === order.items.length) return 'No items from this order could be added.'
     })
+    return { error, skipped }
   },
   saveCustomer(customer: Customer) {
     return transact(db => {
@@ -357,10 +414,11 @@ export const mockApi = {
       return { id, error: 'Check your customer and delivery details.' }
     }
     const error = transact(db => {
-      const tenant = db.tenants.find(item => item.id === tenantId && item.active && item.available)
+      const tenant = db.tenants.find(item => item.id === tenantId && takingOrders(item))
       const customer = db.customers.find(item => item.id === customerId && item.tenantId === tenantId)
       if (!tenant || !customer) return 'This store or customer account is unavailable.'
-      if (!deliversTo(tenant, details.address.area)) return 'This store does not deliver to the selected area.'
+      if (!activeDeliveryZones(tenant).length) return deliveryUnavailable
+      if (!deliveryRule(tenant, details.address)) return 'This store does not deliver to this area, city and PIN.'
       const key = cartKey(tenantId, customerId)
       const cart = db.carts[key] ?? []
       if (!cart.length) return 'Your cart is empty.'
@@ -368,8 +426,8 @@ export const mockApi = {
         const problem = validateLine(db, tenantId, line, cart)
         if (problem) return problem
       }
-      const { items, subtotal, discount, delivery, total, merchandise } = summarize(db, tenant, cart)
-      if (merchandise < tenant.minimum) return 'Your basket is below the minimum order amount.'
+      const { items, subtotal, discount, delivery, total, merchandise, minimum } = summarize(db, tenant, cart, details.address)
+      if (merchandise < minimum) return 'Your basket is below the minimum order amount.'
       let coupon: OrderCoupon | undefined
       if (details.coupon) {
         const quote = quoteCoupon(db, tenant, details.coupon.code, merchandise)
@@ -396,24 +454,26 @@ export const mockApi = {
     return { id, error }
   },
   updateOrder(tenantId: string, orderId: string, status: OrderStatus) {
-    return transact(db => {
+    return orderTransaction(tenantId, orderId, db => {
       const tenant = shopAdminTenant(db, store.getState().sessions['shop-admin'])
       if (!tenant || tenant.id !== tenantId || !hasShopAccess(tenant, 'orders')) return 'You do not have access to update orders for this store.'
       const order = db.orders.find(item => item.tenantId === tenantId && item.id === orderId)
       if (!order) return 'This order is unavailable.'
-      if (!statuses.includes(status)) return 'Choose a valid order status.'
-      if (order.status === status) return
-      if (order.status === 'Cancelled' || order.status === 'Delivered') return 'This order is already closed.'
-      if (status === 'Cancelled') {
-        for (const line of order.items) {
-          const found = resolveLine(db, tenantId, line)
-          if (!found) continue
-          const updated = adjustStock(found.variant.stock, stockUsed(line))
-          db.stock.unshift(stockEvent(found.product, found.variant, found.variant.stock, updated, 'Cancelled order ' + order.id))
-          found.variant.stock = updated
-        }
-      }
+      if (currentOrderStatus(order.status) === status) return
+      if (!nextOrderStatuses(order.status).includes(status)) return 'This order cannot move to that status.'
+      if (status === 'Cancelled') return cancelOrder(db, order)
       order.status = status
+    })
+  },
+  cancelCustomerOrder(tenantId: string, orderId: string) {
+    return orderTransaction(tenantId, orderId, db => {
+      const session = store.getState().sessions['customer:' + tenantId]
+      if (session?.role !== 'customer' || !db.customers.some(item => item.tenantId === tenantId && item.id === session.id)) return 'Sign in to cancel an order.'
+      const order = db.orders.find(item => item.tenantId === tenantId && item.id === orderId && item.customerId === session.id)
+      if (!order) return 'This order is unavailable.'
+      if (currentOrderStatus(order.status) === 'Cancelled') return
+      if (!canCustomerCancel(order.status)) return 'This order can no longer be cancelled online.'
+      return cancelOrder(db, order)
     })
   },
   saveSuperSettings(settings: { name: string; email: string }) {

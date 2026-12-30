@@ -1,5 +1,22 @@
 # DailyBasket frontend status
 
+## Business feature follow-up
+
+- Product forms and CSV imports validate pack sizes. Stock badges account for minimum purchase quantities.
+- Customers can cancel before dispatch. Admins follow the fulfillment sequence and can retry or cancel a failed delivery. Cancellation restores stock within the same local transaction.
+- Delivery zones match area, city and PIN and define their own charge and minimum. The free-delivery threshold remains store-wide. Existing area-only configurations need city and PIN details before they can accept checkout.
+- Store hours use daily India time, including overnight schedules, with always-open and manually closed overrides.
+- Reorder adds eligible lines and lists skipped items. Product and inventory tables stack on narrow screens. Tenant records still use browser-local storage.
+
+
+Verification for this update
+
+| Check | Result |
+| --- | --- |
+| `npm run build` | Passed TypeScript and Vite production build. Vite reported Zod annotation and chunk-size warnings. |
+| `npm run test:e2e` | Passed against the production preview. Covered pack validation, delivery-zone matching and pricing, customer cancellation, stock restoration, failed delivery, partial reorder, and mobile row actions. |
+| `npm run test:tenancy` | Passed production portal isolation, tenant-specific delivery rules, minimum-based stock labels, and store hours and overrides. |
+
 The audit covered the existing React source, routes, form schemas, mock transactions, seed records, responsive styles, and browser smoke suite. The original app already provided protected portals, storefront browsing, CRUD forms, checkout, and local persistence. The changes extend those entry points.
 
 ## Subdomain-ready frontend

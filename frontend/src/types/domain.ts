@@ -10,13 +10,29 @@ export function currentOrderStatus(status: SavedOrderStatus): OrderStatus {
   if (status === 'Packing') return 'Packed'
   return status
 }
+const orderTransitions: Record<OrderStatus, OrderStatus[]> = {
+  'Order received': ['Packed', 'Cancelled'],
+  Packed: ['Delivery partner assigned', 'Cancelled'],
+  'Delivery partner assigned': ['Out for Delivery', 'Cancelled'],
+  'Out for Delivery': ['Delivered', 'Delivery failed'],
+  'Delivery failed': ['Out for Delivery', 'Cancelled'],
+  Delivered: [],
+  Cancelled: [],
+}
+export const nextOrderStatuses = (status: SavedOrderStatus) => orderTransitions[currentOrderStatus(status)]
+export const canCustomerCancel = (status: SavedOrderStatus) =>
+  ['Order received', 'Packed', 'Delivery partner assigned'].includes(currentOrderStatus(status))
+
 export type Role = 'super-admin' | 'shop-admin' | 'customer'
 export type PasswordCredential = { salt: string; hash: string }
+export type DeliveryLocation = Pick<Address, 'area' | 'city' | 'pin'>
+export type DeliveryRule = DeliveryLocation & { delivery: number; minimum: number; active?: boolean }
+export type Availability = 'automatic' | 'open' | 'closed'
 export type Tenant = {
   id: string; slug: string; name: string; owner: string; mobile: string; email: string; whatsapp: string
   address: string; logo: string; username: string; active: boolean; available: boolean
   delivery: number; minimum: number; freeAbove: number; hours: string
-  banner?: string; deliveryAreas?: string[]; adminEnabled?: boolean; adminRevision?: string
+  banner?: string; deliveryAreas?: string[]; deliveryRules?: DeliveryRule[]; availability?: Availability; adminEnabled?: boolean; adminRevision?: string
   nameTe?: string
   adminModules?: ShopModule[]; adminCredential?: PasswordCredential
   theme?: StoreThemeId; previousTheme?: StoreThemeId

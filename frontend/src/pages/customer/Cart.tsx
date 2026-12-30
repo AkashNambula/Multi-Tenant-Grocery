@@ -1,5 +1,5 @@
 import { useCatalogText, useTranslation } from '../../components/common/Language'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 import { Minus, Plus, Trash2 } from 'lucide-react'
@@ -8,16 +8,20 @@ import { DataForm, options, type FieldSpec } from '../../components/forms/Fields
 import { hasShopAccess } from '../../constants/shopAccess'
 import type { CheckoutDraft } from '../../features/cart/checkoutState'
 import { useTenantSite } from '../../context/TenantSite'
-import { toast, useDb, useSession, useTenant } from '../../hooks/useApp'
-import { addressLabel, availableVariants, cartKey, customerStock, lineKey, packLabel, resolveLine, summarize, validateLine, weightLabel } from '../../services/commerce'
-import { loadDeliveryArea } from '../../services/persistence'
+import { toast, useDb, useDeliveryZone, useSession, useTakingOrders, useTenant } from '../../hooks/useApp'
+import { activeDeliveryZones, addressLabel, availableVariants, cartKey, customerStock, deliveryRule, deliveryUnavailable, lineKey, packLabel, resolveLine, summarize, validateLine, weightLabel } from '../../services/commerce'
 import { mockApi } from '../../services/mockApi'
 import { quoteCoupon } from '../../services/coupons'
 import { orderWhatsAppMessage, whatsAppChatUrl } from '../../services/orderWhatsApp'
 import { store } from '../../store'
-import type { CartItem, Intent, OrderCoupon } from '../../types/domain'
+import type { CartItem, DeliveryLocation, Intent, OrderCoupon, Tenant } from '../../types/domain'
 import { makeId, money, round } from '../../utils/format'
 import { addressFields, addressSchema, blankAddress, mobile, required } from '../../validations/forms'
+
+function deliveryProblem(tenant: Tenant, open: boolean) {
+  if (!activeDeliveryZones(tenant).length) return deliveryUnavailable
+  return open ? '' : 'The store is temporarily closed for orders.'
+}
 
 function useCart() {
   const tenant = useTenant()
@@ -25,29 +29,32 @@ function useCart() {
   const session = useSession('customer:' + tenant.id)
   const customer = db.customers.find(item => item.tenantId === tenant.id && item.id === session?.id)
   const cart = db.carts[cartKey(tenant.id, customer?.id)] ?? []
-  const totals = summarize(db, tenant, cart)
+  const open = useTakingOrders(tenant)
   const { customerBase: base } = useTenantSite()
   const problem = cart.map(line => validateLine(db, tenant.id, line, cart)).find(Boolean)
-  return { tenant, db, customer, cart, totals, base, problem }
+  return { tenant, db, customer, cart, open, base, problem }
 }
 
-function Totals({ totals, coupon, children }: { totals: ReturnType<typeof summarize>; coupon?: OrderCoupon; children?: React.ReactNode }) {
+function Totals({ totals, coupon, children, pendingDelivery = false }: { totals: ReturnType<typeof summarize>; coupon?: OrderCoupon; pendingDelivery?: boolean; children?: React.ReactNode }) {
   const t = useTranslation()
   const { name } = useCatalogText()
   return <aside className="panel checkout-summary"><h2>{t("Order summary")}</h2>
     <div className="list-lines">{totals.items.map(item => <div className="between" key={lineKey(item)}><span>{name(item)} <small>{item.weightGrams === undefined ? '× ' + item.quantity : t(item.pack)}</small></span><span>{money(item.price * item.quantity)}</span></div>)}</div>
     <div className="total-lines"><div className="between"><span>{t("MRP subtotal")}</span><span>{money(totals.subtotal)}</span></div>
-      <div className="between"><span>{t("Discount")}</span><span>−{money(totals.discount)}</span></div><div className="between"><span>{t("Delivery")}</span><span>{totals.delivery ? money(totals.delivery) : t("Free")}</span></div>
+      <div className="between"><span>{t("Discount")}</span><span>−{money(totals.discount)}</span></div><div className="between"><span>{t("Delivery")}</span><span>{pendingDelivery ? t("Calculated at checkout") : totals.delivery ? money(totals.delivery) : t("Free")}</span></div>
       {coupon && <div className="between"><span>{t('Coupon {code}', { code: coupon.code })}</span><span>−{money(coupon.amount)}</span></div>}
-      <div className="between total" aria-live="polite"><strong>{t("Total payable")}</strong><strong>{money(round(totals.total - (coupon?.amount ?? 0)))}</strong></div></div>{children}
+      <div className="between total" aria-live="polite"><strong>{t("Total payable")}</strong><strong>{pendingDelivery ? t("Calculated at checkout") : money(round(totals.total - (coupon?.amount ?? 0)))}</strong></div></div>{children}
   </aside>
 }
 
 export function Cart() {
-  const { pathname, search, hash } = useLocation()
+  const { pathname, search, hash, state } = useLocation()
+  const skipped: string[] = state?.skipped ?? []
   const t = useTranslation()
   const { name } = useCatalogText()
-  const { tenant, db, customer, cart, totals, base, problem } = useCart()
+  const { tenant, db, customer, cart, open, base, problem } = useCart()
+  const totals = summarize(db, tenant, cart)
+  const checkoutProblem = deliveryProblem(tenant, open) || problem
   if (!cart.length) return <><PageHead title={t("Shopping cart")}/><Empty title={t("Your cart is empty")} detail={t("Add groceries to get started.")}>
     <div className="row"><Link className="btn primary" to={base + '/products'}>{t("Continue shopping")}</Link>{!customer && <Link className="btn secondary" to={base + '/login'} state={{ returnTo: base + '/cart' }}>{t("Sign in")}</Link>}</div>
   </Empty></>
@@ -57,6 +64,8 @@ export function Cart() {
     if (error) toast(error, 'error')
   }
   return <><PageHead title={t("Shopping cart")} detail={name(tenant)}><Link className="btn secondary" to={base + '/products'}>{t("Continue shopping")}</Link></PageHead>
+    {skipped.length > 0 && <div className="panel" role="status"><strong>{t("Some items could not be reordered")}</strong>
+      <ul>{skipped.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
     <div className="order-grid"><section className="panel cart-items"><h2>{t("Items in your cart")}</h2>{cart.map(line => {
       const found = resolveLine(db, tenant.id, line)
       const error = validateLine(db, tenant.id, line, cart)
@@ -78,8 +87,8 @@ export function Cart() {
           <span>{line.quantity}</span><button aria-label={t("Increase quantity")} disabled={!found || !!validateLine(db, tenant.id, { ...line, quantity: line.quantity + 1 }, cart)} onClick={() => edit(line, { ...line, quantity: line.quantity + 1 })}><Plus size={15}/></button></div>}
           <button className="icon-btn danger-text" aria-label={t("Remove item")} onClick={() => edit(line)}><Trash2 size={17}/></button></div>
       </div>
-    })}</section><Totals totals={totals}>
-      {problem || !tenant.available || totals.merchandise < tenant.minimum ? <Problem>{problem || (!tenant.available ? 'The store is temporarily closed for orders.' : t('Minimum order is {price}.', { price: money(tenant.minimum) }))}</Problem> :
+    })}</section><Totals totals={totals} pendingDelivery>
+      {checkoutProblem ? <Problem>{checkoutProblem}</Problem> :
         <Link className="btn primary full-width" to={base + '/checkout'}>{t("Proceed to checkout")}</Link>}
     </Totals></div>
   </>
@@ -92,21 +101,34 @@ const checkoutSchema = addressSchema.extend({
 export function Checkout() {
   const t = useTranslation()
   const { name } = useCatalogText()
-  const { tenant, db, customer, cart, totals, base, problem } = useCart()
+  const { tenant, db, customer, cart, open, base, problem } = useCart()
   const navigate = useNavigate()
   const draft: CheckoutDraft | undefined = useLocation().state?.checkoutDraft
   const [addressId, setAddressId] = useState('')
+  const zone = useDeliveryZone(tenant)
+  const { area = '', city = '', pin = '' } = zone ?? {}
+  const zoneFields = useMemo(() => ({ area, city, pin }), [area, city, pin])
+  const initialZone = useRef(zoneFields)
+  const [locationEdits, setLocationEdits] = useState<{ zone: DeliveryLocation; fields: Partial<DeliveryLocation> }>()
   const [couponCode, setCouponCode] = useState(draft?.appliedCode ?? '')
   const [appliedCode, setAppliedCode] = useState(draft?.appliedCode ?? '')
   const [couponError, setCouponError] = useState('')
   const placing = useRef(false)
   if (placing.current && !cart.length) return <div className="loading" role="status">{t('Opening order confirmation…')}</div>
-  if (!cart.length) return <Navigate to={base + '/cart'} replace/>
+  const checkoutProblem = deliveryProblem(tenant, open) || problem
+  if (!cart.length && !checkoutProblem) return <Navigate to={base + '/cart'} replace/>
   const addresses = customer?.addresses ?? []
   const address = addresses.find(item => item.id === addressId)
   const savedFields = addressId ? undefined : draft?.fields
-  const checkoutProblem = problem || (!tenant.available ? 'The store is temporarily closed for orders.' :
-    totals.merchandise < tenant.minimum ? t('Minimum order is {price}.', { price: money(tenant.minimum) }) : '')
+  const syncedFields = address ? undefined : zoneFields
+  const updatedZone = !address && zoneFields !== initialZone.current ? zoneFields : undefined
+  const initialAddress = address ?? { ...blankAddress, ...zoneFields }
+  const edits = address || locationEdits?.zone === zoneFields ? locationEdits?.fields : undefined
+  const location = { ...initialAddress, ...savedFields, ...updatedZone, ...edits }
+  const pendingDelivery = !deliveryRule(tenant, location)
+  const totals = summarize(db, tenant, cart, location)
+  const minimumProblem = !pendingDelivery && totals.merchandise < totals.minimum
+    ? t('Minimum order is {price}.', { price: money(totals.minimum) }) : ''
   const canApplyCoupon = hasShopAccess(tenant, 'coupons')
   const applied = canApplyCoupon && appliedCode ? quoteCoupon(db, tenant, appliedCode, totals.merchandise) : undefined
   const coupon = applied && 'coupon' in applied ? applied.coupon : undefined
@@ -114,11 +136,13 @@ export function Checkout() {
   const whatsappField: FieldSpec = { name: 'sendWhatsApp', label: 'Send order via WhatsApp too', type: 'checkbox', wide: true }
   return <><PageHead title={t("Checkout")} detail={name(tenant)}/><div className="order-grid">
     <section className="panel"><h2>{t("Delivery details")}</h2>
-      {addresses.length > 0 && <label className="field saved-picker"><span>{t("Saved address")}</span><select value={addressId} onChange={event => setAddressId(event.target.value)}><option value="">{t("Enter an address")}</option>{addresses.map(item => <option key={item.id} value={item.id}>{addressLabel(item)}</option>)}</select></label>}
+      {addresses.length > 0 && <label className="field saved-picker"><span>{t("Saved address")}</span><select value={addressId} onChange={event => { setAddressId(event.target.value); setLocationEdits(undefined) }}><option value="">{t("Enter an address")}</option>{addresses.map(item => <option key={item.id} value={item.id}>{addressLabel(item)}</option>)}</select></label>}
       {checkoutProblem ? <><Problem>{checkoutProblem}</Problem><Link className="btn secondary" to={base + '/cart'}>{t("Return to cart")}</Link></> :
-      <DataForm key={addressId} schema={checkoutSchema} initial={{
-        ...(address ?? { ...blankAddress, area: loadDeliveryArea(tenant.id) }), instructions: '', notes: '', payment: 'Cash on Delivery', saveAddress: false, sendWhatsApp: false,
-        ...savedFields, name: savedFields?.name || customer?.name || '', mobile: savedFields?.mobile || customer?.mobile || '',
+      <DataForm key={addressId} schema={checkoutSchema} syncedFields={syncedFields} initial={{
+        ...initialAddress, instructions: '', notes: '', payment: 'Cash on Delivery', saveAddress: false, sendWhatsApp: false,
+        ...savedFields, ...updatedZone, name: savedFields?.name || customer?.name || '', mobile: savedFields?.mobile || customer?.mobile || '',
+      }} onFieldChange={(field, value) => {
+        if (field === 'area' || field === 'city' || field === 'pin') setLocationEdits({ zone: zoneFields, fields: { ...edits, [field]: value } })
       }} beforeValidate={customer ? undefined : fields => {
         navigate(base + '/login?mode=register', { state: { returnTo: base + '/checkout', checkoutDraft: { fields, appliedCode } } })
       }} fields={[
@@ -143,7 +167,8 @@ export function Checkout() {
           if (chat) window.open(chat, '_blank', 'noopener,noreferrer')
         }
       }}/>}
-    </section><Totals totals={totals} coupon={coupon}>
+    </section><Totals totals={totals} coupon={coupon} pendingDelivery={pendingDelivery}>
+      <Problem>{minimumProblem}</Problem>
       {canApplyCoupon && !checkoutProblem && <details className="checkout-coupon">
         <summary className="text-link">{t('Apply coupon')}</summary>
         <form onSubmit={event => {

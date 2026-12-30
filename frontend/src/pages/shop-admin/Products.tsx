@@ -17,8 +17,8 @@ import { amount, required, whole } from '../../validations/forms'
 import { variantSchema } from '../../validations/products'
 import { hasShopAccess } from '../../constants/shopAccess'
 
-const stockLabel = (product: Product) => availableVariants(product).every(item => packStockStatus(item, product.low) === 'Out of stock') ? 'Out of stock' :
-  availableVariants(product).some(item => packStockStatus(item, product.low) !== 'In stock') ? 'Low stock' : 'In stock'
+const stockLabel = (product: Product) => availableVariants(product).every(item => packStockStatus(item, product.low, product.min) === 'Out of stock') ? 'Out of stock' :
+  availableVariants(product).some(item => packStockStatus(item, product.low, product.min) !== 'In stock') ? 'Low stock' : 'In stock'
 
 export function AdminProducts() {
   const { shopBase } = useTenantSite()
@@ -49,7 +49,7 @@ export function AdminProducts() {
     <select aria-label={t("Category")} value={category} onChange={event => { setCategory(event.target.value); setPage(1) }}><option value="">{t("All categories")}</option>{categories.map(item => <option value={item.id} key={item.id}>{name(item)}</option>)}</select>
     <select aria-label={t("Stock status")} value={filter} onChange={event => { setFilter(event.target.value); setPage(1) }}><option value="">{t("All stock statuses")}</option>{['In stock', 'Low stock', 'Out of stock'].map(item => <option value={item} key={item}>{t(item)}</option>)}</select>
     <select aria-label={t("Product status")} value={status} onChange={event => { setStatus(event.target.value); setPage(1) }}><option value="">{t("Current products")}</option><option value="enabled">{t("Enabled")}</option><option value="disabled">{t("Disabled")}</option><option value="archived">{t("Archived")}</option></select></div>
-    <Table rows={rows.slice((current - 1) * size, current * size)} getKey={item => item.id} columns={[
+    <Table mobileCards rows={rows.slice((current - 1) * size, current * size)} getKey={item => item.id} columns={[
       { title: 'Product', cell: item => <Link className="text-link" to={shopBase + '/products/' + item.id}>{name(item)}</Link> },
       { title: 'Product code', cell: item => item.sku }, { title: 'Price', cell: item => money(availableVariants(item)[0].price) },
       { title: 'Stock', cell: item => <Badge tone={stockLabel(item) === 'In stock' ? 'green' : 'amber'}>{stockLabel(item)}</Badge> },
@@ -141,7 +141,7 @@ function ProductForm({ product }: { product?: Product }) {
       <ImagePicker label={t("Product images")} values={images} change={setImages} multiple/><section className="wide variant-panel">
         <div className="between"><h2>{t("Pack variants")}</h2><button className="btn secondary" type="button" onClick={() => setEditing('new')}>{t("Add variant")}</button></div>
         {variants.length > 0 && <p className="muted">{t("Enter stock for each pack. Choose Automatic to use the low-stock threshold. Zero stock always shows as Out of stock.")}</p>}
-        {variants.length ? <Table rows={variants} getKey={item => item.id} columns={[
+        {variants.length ? <Table mobileCards rows={variants} getKey={item => item.id} columns={[
           { title: 'Pack', cell: item => t(packLabel(item)) }, { title: 'MRP', cell: item => money(item.mrp) }, { title: 'Price', cell: item => money(item.price) },
           { title: 'Discount', cell: item => percentage(item) + '%' },
           { title: 'Stock', cell: item => <input type="number" min="0" step={isKiloPack(item) ? 0.001 : 1} style={{ width: '6rem' }}
@@ -194,7 +194,7 @@ export function ProductView() {
     <section className="panel"><div className="row">{productImages(product).map(image => <StoredImage key={image} className="detail-image" reference={image} alt={product.name}/>)}</div><p>{description(product)}</p>
       <p>{category && name(category)}</p>
       <p>{t('Purchase quantity {min}–{max} · Low-stock threshold {low}', { min: product.min, max: product.max, low: product.low })}</p><Badge>{product.archived ? t("Archived") : product.active ? t("Enabled") : t("Disabled")}</Badge>
-      <Table rows={availableVariants(product)} getKey={item => item.id} columns={[
+      <Table mobileCards rows={availableVariants(product)} getKey={item => item.id} columns={[
         { title: 'Pack', cell: item => t(packLabel(item)) }, { title: 'MRP', cell: item => money(item.mrp) }, { title: 'Price', cell: item => money(item.price) },
         { title: 'Discount', cell: item => percentage(item) + '%' }, { title: 'Stock', cell: item => item.stock },
       ]}/>

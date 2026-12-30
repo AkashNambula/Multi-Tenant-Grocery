@@ -4,12 +4,13 @@ import { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-ro
 import { ArrowUpRight, CheckCircle2, LockKeyhole, LogOut, MapPin, MessageCircle, Package, UserRound } from 'lucide-react'
 import { z } from 'zod'
 import { Dialog, Empty, PageHead, Problem } from '../../components/common/ui'
-import { OrderStatusBadge, OrderSummary } from '../../components/common/Orders'
+import { CustomerCancelOrder, OrderStatusBadge, OrderSummary } from '../../components/common/Orders'
 import { DataForm } from '../../components/forms/Fields'
 import { toast, useDb, useSession, useTenant } from '../../hooks/useApp'
 import { addressLabel } from '../../services/commerce'
 import { mockApi } from '../../services/mockApi'
 import { orderWhatsAppMessage, whatsAppChatUrl } from '../../services/orderWhatsApp'
+import { currentOrderStatus } from '../../types/domain'
 import type { Address, Order } from '../../types/domain'
 import { dateLabel, makeId, money } from '../../utils/format'
 import { addressFields, addressSchema, blankAddress, customerEmail, mobile, password, required } from '../../validations/forms'
@@ -132,8 +133,9 @@ function OrderCards({ orders, base, heading, id }: { orders: Order[]; base: stri
 }
 export function MyOrders() {
   const { customer, orders, base } = useAccount()
-  const current = orders.filter(order => order.status !== 'Delivered' && order.status !== 'Cancelled')
-  const past = orders.filter(order => order.status === 'Delivered' || order.status === 'Cancelled')
+  const isPast = (order: Order) => ['Delivered', 'Cancelled', 'Delivery failed'].includes(currentOrderStatus(order.status))
+  const current = orders.filter(order => !isPast(order))
+  const past = orders.filter(isPast)
   return <AccountShell customerName={customer.name} title="My orders">
     <OrderCards orders={current} base={base} heading="Current orders" id="current-orders"/>
     <OrderCards orders={past} base={base} heading="Past orders" id="past-orders"/>
@@ -167,9 +169,9 @@ export function CustomerOrder({ success = false }: { success?: boolean }) {
   if (success) return <><section className="success-banner"><CheckCircle2 size={34}/><h1>{t('Order placed')}</h1><p>{t('Order {id} · {store}', { id: order.id, store: name(tenant) })}</p>
     <div className="row"><Link className="btn primary" to={joinRoute(base)}>{t('Continue shopping')}</Link><Link className="btn secondary" to={base + '/my-orders/' + order.id}>{t('View order')}</Link></div></section>
     {details}</>
-  return <AccountShell customerName={customer.name} title={t('Order {id}', { id: order.id })} action={<button className="btn primary" onClick={() => {
-    const error = mockApi.reorder(tenant.id, customer.id, order.id)
-    setProblem(error)
-    if (!error) navigate(base + '/cart')
-  }}>{t('Reorder')}</button>}><Problem>{problem}</Problem>{details}</AccountShell>
+  return <AccountShell customerName={customer.name} title={t('Order {id}', { id: order.id })} action={<><CustomerCancelOrder key={order.id} order={order}/><button className="btn primary" onClick={() => {
+    const { error, skipped } = mockApi.reorder(tenant.id, customer.id, order.id)
+    setProblem([error, ...skipped].filter(Boolean).join(' '))
+    if (!error) navigate(base + '/cart', { state: { skipped } })
+  }}>{t('Reorder')}</button></>}><Problem>{problem}</Problem>{details}</AccountShell>
 }

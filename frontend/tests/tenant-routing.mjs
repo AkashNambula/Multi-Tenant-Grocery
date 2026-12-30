@@ -13,7 +13,21 @@ try {
   const { createSeed } = await vite.ssrLoadModule('/src/mocks/seed.ts')
   const { migrateSeedSlugs, resolveTenant, suggestStoreSlug, validateStoreSlug } = await vite.ssrLoadModule('/src/services/tenantResolver.ts')
   const { storeUrls } = await vite.ssrLoadModule('/src/services/tenantUrls.ts')
-  const { tenants } = createSeed()
+  const { tenants, products } = createSeed()
+  const { takingOrders } = await vite.ssrLoadModule('/src/services/storeHours.ts')
+  const { packStockStatus, deliveryRule } = await vite.ssrLoadModule('/src/services/commerce.ts')
+  assert.equal(takingOrders(tenants[0], new Date('2026-12-30T02:29:00Z')), false)
+  assert.equal(takingOrders(tenants[0], new Date('2026-12-30T02:30:00Z')), true)
+  const shop = { ...tenants[0], hours: '22:00 - 06:00' }
+  assert.equal(takingOrders(shop, new Date('2026-12-30T16:30:00Z')), true)
+  assert.equal(takingOrders(shop, new Date('2026-12-31T00:30:00Z')), false)
+  assert.equal(takingOrders({ ...shop, availability: 'open' }, new Date('2026-12-31T00:30:00Z')), true)
+  assert.equal(takingOrders({ ...shop, availability: 'closed' }, new Date('2026-12-30T16:30:00Z')), false)
+  assert.equal(packStockStatus({ ...products[0].variants[0], stock: 1, stockOverride: 'In stock' }, 0, 2), 'Out of stock')
+  const zone = { area: 'Green Park', city: 'Hyderabad', pin: '500081', delivery: 42, minimum: 115 }
+  shop.deliveryRules = [zone]
+  assert.equal(deliveryRule(shop, { ...zone, area: ' green park ' }), zone)
+  assert.equal(deliveryRule(tenants[1], zone), undefined)
   const config = { baseDomain: 'onevisit.site', routingMode: 'auto' }
   const resolveSite = (host, pathname = '/', options = config) => resolveTenant(host, pathname, tenants, options)
   assert.equal(resolveSite('onevisit.site').application, 'business')

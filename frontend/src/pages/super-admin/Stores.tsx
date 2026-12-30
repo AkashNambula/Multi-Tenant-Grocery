@@ -9,7 +9,8 @@ import { DataForm, ImageField, options } from '../../components/forms/Fields'
 import { Table } from '../../components/tables/Table'
 import { toast, useDb, useTenant } from '../../hooks/useApp'
 import { mockApi } from '../../services/mockApi'
-import { splitList } from '../../services/commerce'
+import { DeliveryZones } from '../shop-admin/DeliveryZones'
+import { businessHours, takingOrders } from '../../services/storeHours'
 import type { Tenant } from '../../types/domain'
 import { dateLabel, makeId } from '../../utils/format'
 import { amount, email, mobile, password, required } from '../../validations/forms'
@@ -62,7 +63,7 @@ export function PlatformReports() {
         <Table rows={stores} getKey={tenant => tenant.id} empty="No matching stores" columns={[
           { title: 'Store', cell: tenant => <Link className="text-link" to={joinRoute(superBase, 'stores/' + tenant.id)}>{tenant.name}</Link> },
           { title: 'Storefront', cell: tenant => <Badge tone={tenant.active ? 'green' : 'gray'}>{tenant.active ? 'Active' : 'Inactive'}</Badge> },
-          { title: 'Taking orders', cell: tenant => tenant.active && tenant.available ? 'Yes' : 'No' },
+          { title: 'Taking orders', cell: tenant => takingOrders(tenant) ? 'Yes' : 'No' },
           { title: 'Admin sign-in', cell: tenant => tenant.active && tenant.adminEnabled !== false ? 'Enabled' : 'Disabled' },
           { title: 'Tabs granted', cell: tenant => shopModules.filter(module => hasShopAccess(tenant, module.key)).length },
         ]}/>
@@ -287,25 +288,29 @@ export function Settings({ platform = false }: { platform?: boolean }) {
       if (!error) toast('Settings saved')
       return error
     }}/> : <ShopSettings key={tenant.id} tenant={tenant}/>}
-  </section></>
+  </section>{!platform && <DeliveryZones key={tenant.id} tenant={tenant}/>}</>
 }
 function ShopSettings({ tenant }: { tenant: Tenant }) {
   const canEditBanner = hasShopAccess(tenant, 'banners')
   const [logo, setLogo] = useState(tenant.logo)
   const [banner, setBanner] = useState(tenant.banner ?? '')
   const shopSchema = schema.pick({ name: true, mobile: true, email: true, whatsapp: true, address: true }).extend({
-    delivery: amount, minimum: amount, freeAbove: amount, hours: required, available: z.boolean(), areas: z.string(), nameTe: z.string().trim(),
+    delivery: amount, minimum: amount, freeAbove: amount, hours: required.refine(value => !!businessHours(value), 'Enter distinct opening and closing times, such as 08:00 - 21:00.'),
+    availability: z.enum(['automatic', 'open', 'closed']), nameTe: z.string().trim(),
   })
   const { name, mobile, email, whatsapp, address, delivery, minimum, freeAbove, hours, available } = tenant
-  return <DataForm schema={shopSchema} initial={{ name, nameTe: tenant.nameTe ?? '', mobile, email, whatsapp, address, delivery, minimum, freeAbove, hours, available, areas: tenant.deliveryAreas?.join(', ') ?? '' }} fields={[
+  return <DataForm schema={shopSchema} initial={{ name, nameTe: tenant.nameTe ?? '', mobile, email, whatsapp, address, delivery, minimum, freeAbove, hours, availability: tenant.availability ?? (available ? 'automatic' : 'closed') }} fields={[
     ...storeFields.filter(item => ['name', 'mobile', 'email', 'whatsapp', 'address'].includes(item.name)),
     { name: 'nameTe', label: 'Store name in Telugu' },
     { name: 'delivery', label: 'Delivery charge (₹)', type: 'number' }, { name: 'minimum', label: 'Minimum order (₹)', type: 'number' },
-    { name: 'freeAbove', label: 'Free delivery threshold (₹)', type: 'number' }, { name: 'hours', label: 'Business timings' },
-    { name: 'available', label: 'Accept customer orders', type: 'checkbox' },
-    { name: 'areas', label: 'Delivery areas (comma-separated)', wide: true },
-  ]} label="Save settings" submit={({ areas, ...values }) => {
-    const error = mockApi.saveStoreSettings(tenant.id, { ...values, logo, ...(canEditBanner ? { banner } : {}), deliveryAreas: splitList(areas) })
+    { name: 'freeAbove', label: 'Free delivery threshold (₹)', type: 'number' }, { name: 'hours', label: 'Business timings', hint: 'Daily, India time. Use 08:00 - 21:00 or 8:00 AM - 9:00 PM.' },
+    { name: 'availability', label: 'Order availability', type: 'select', options: [
+      { value: 'automatic', label: 'Follow business hours' }, { value: 'open', label: 'Always open' }, { value: 'closed', label: 'Manually closed' },
+    ] },
+  ]} label="Save settings" submit={values => {
+    const error = mockApi.saveStoreSettings(tenant.id, {
+      ...values, available: values.availability !== 'closed', logo, ...(canEditBanner ? { banner } : {}),
+    })
     if (!error) toast('Store settings saved')
     return error
   }}><ImageField label="Store logo" value={logo} change={setLogo}/>{canEditBanner && <ImageField label="Store banner" value={banner} change={setBanner}/>}</DataForm>

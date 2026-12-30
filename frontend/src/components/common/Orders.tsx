@@ -5,7 +5,7 @@ import { Badge, Dialog, Empty, PageHead, Problem } from './ui'
 import { Table } from '../tables/Table'
 import { dateLabel, money } from '../../utils/format'
 import { addressLabel, lineKey, paymentStatus } from '../../services/commerce'
-import { currentOrderStatus, statuses, type Order, type OrderStatus } from '../../types/domain'
+import { canCustomerCancel, currentOrderStatus, nextOrderStatuses, type Order, type OrderStatus } from '../../types/domain'
 import { mockApi } from '../../services/mockApi'
 import { toast, useDb, useTenant } from '../../hooks/useApp'
 
@@ -20,35 +20,52 @@ export function OrderStatusBadge({ order }: { order: Order }) {
 function OrderStatusEditor({ order, detail = false }: { order: Order; detail?: boolean }) {
   const t = useTranslation()
   const [cancel, setCancel] = useState(false)
-  const [problem, setProblem] = useState('')
   const status = currentOrderStatus(order.status)
-  if (status === 'Cancelled' || status === 'Delivered') return detail ? null : <OrderStatusBadge order={order}/>
-  const confirmCancel = () => { setProblem(''); setCancel(true) }
+  const nextStatuses = nextOrderStatuses(status)
+  if (!nextStatuses.length) return detail ? null : <OrderStatusBadge order={order}/>
+  const confirmCancel = () => setCancel(true)
   return <div className="row">
     <select className={'badge status-select badge-' + orderStatusTone(status)}
       aria-label={detail ? t("Order status") : t('Order status for {id}', { id: order.id })}
-      value={status} onChange={event => {
-        const next = statuses.find(item => item === event.target.value)
+      value={status} onChange={async event => {
+        const next = nextStatuses.find(item => item === event.target.value)
         if (next === 'Cancelled') confirmCancel()
         else if (next) {
-          const error = mockApi.updateOrder(order.tenantId, order.id, next)
+          const error = await mockApi.updateOrder(order.tenantId, order.id, next)
           toast(error || 'Order status updated', error ? 'error' : undefined)
         }
       }}>
-      {statuses.filter(item => !detail || item !== 'Cancelled').map(item =>
+      {[status, ...nextStatuses.filter(item => !detail || item !== 'Cancelled')].map(item =>
         <option key={item} value={item} className={'badge-' + orderStatusTone(item)}>{t(item)}</option>)}
     </select>
-    {detail && <button className="btn danger" onClick={confirmCancel}>{t("Cancel order")}</button>}
-    {cancel && <Dialog title={t("Cancel order?")} close={() => setCancel(false)}>
-      <p>{t('Cancel {id} and return its quantities to inventory.', { id: order.id })}</p><Problem>{problem}</Problem>
-      <button className="btn danger" onClick={() => {
-        const error = mockApi.updateOrder(order.tenantId, order.id, 'Cancelled')
-        if (error) { setProblem(error); return }
-        setCancel(false)
-        toast('Order cancelled')
-      }}>{t("Confirm cancellation")}</button>
-    </Dialog>}
+    {detail && nextStatuses.includes('Cancelled') && <button className="btn danger" onClick={confirmCancel}>{t("Cancel order")}</button>}
+    {cancel && <CancelOrderDialog order={order} close={() => setCancel(false)}/>}
   </div>
+}
+
+export function CustomerCancelOrder({ order }: { order: Order }) {
+  const t = useTranslation()
+  const [cancel, setCancel] = useState(false)
+  if (!canCustomerCancel(order.status)) return null
+  return <><button className="btn danger" onClick={() => setCancel(true)}>{t("Cancel order")}</button>
+    {cancel && <CancelOrderDialog order={order} close={() => setCancel(false)} customer/>}</>
+}
+
+function CancelOrderDialog({ order, close, customer = false }: { order: Order; close: () => void; customer?: boolean }) {
+  const t = useTranslation()
+  const [problem, setProblem] = useState('')
+  const [pending, setPending] = useState(false)
+  return <Dialog title={t("Cancel order?")} close={close}>
+    <p>{t('Cancel {id} and return its quantities to inventory.', { id: order.id })}</p><Problem>{problem}</Problem>
+    <button className="btn danger" disabled={pending} onClick={async () => {
+      setPending(true)
+      const error = await (customer ? mockApi.cancelCustomerOrder(order.tenantId, order.id)
+        : mockApi.updateOrder(order.tenantId, order.id, 'Cancelled'))
+      if (error) { setProblem(error); setPending(false); return }
+      close()
+      toast('Order cancelled')
+    }}>{t("Confirm cancellation")}</button>
+  </Dialog>
 }
 
 export function OrdersTable({ orders, link, showCustomer = true, editStatus = false }: {

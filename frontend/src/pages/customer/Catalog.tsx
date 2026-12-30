@@ -10,7 +10,7 @@ import { useWishlist, WishlistButton } from '../../components/storefront/Wishlis
 import { ProductReviews, RatingStars } from '../../components/storefront/ProductReviews'
 import { useShopping } from '../../features/cart/useShopping'
 import { useTenantSite } from '../../context/TenantSite'
-import { useDb, useTenant } from '../../hooks/useApp'
+import { useDb, useTakingOrders, useTenant } from '../../hooks/useApp'
 import { getDemoReview } from '../../mocks/seed'
 import { availableVariants, customerStock, customWeightFloor, packLabel, packStockStatus, percentage, productImages, sellable, stockStatusTone, stockUsed, weightPack, weightPrice } from '../../services/commerce'
 import { money } from '../../utils/format'
@@ -233,6 +233,7 @@ function ProductPanel({ product, related, pack }: { product: Product; related: P
   const t = useTranslation()
   const { name, description } = useCatalogText()
   const tenant = useTenant()
+  const takingOrders = useTakingOrders(tenant)
   const db = useDb()
   const reviews = db.reviews?.filter(item => item.tenantId === tenant.id && item.productId === product.id) ?? []
   const average = reviews.length ? reviews.reduce((sum, item) => sum + item.rating, 0) / reviews.length : 0
@@ -255,7 +256,7 @@ function ProductPanel({ product, related, pack }: { product: Product; related: P
   const maxWeight = Math.min(product.max * 1000, Math.round(customerStock(variant) * 1000))
   const max = Math.min(product.max, Math.floor(customerStock(variant)))
   const available = weight === undefined ? max >= (twoKilos ? 2 : product.min) : maxWeight >= minimum
-  const status = available ? packStockStatus(variant, product.low) : 'Out of stock'
+  const status = available ? packStockStatus(variant, product.low, weight === undefined ? product.min : minimum / 1000) : 'Out of stock'
   const valid = weight === undefined ? Number.isInteger(packQuantity) && packQuantity >= product.min && packQuantity <= max :
     Number.isInteger(weight) && weight >= minimum && weight <= maxWeight
   const pricedWeight = twoKilos ? 2000 : weight
@@ -284,7 +285,7 @@ function ProductPanel({ product, related, pack }: { product: Product; related: P
       </> : available && !twoKilos && <p className="muted">{t('{count} available', { count: Math.floor(customerStock(variant)) })}</p>}
       <p><Badge tone={stockStatusTone(status)}>{t(status)}</Badge></p>
       {available && !twoKilos && weight === undefined && <label className="field quantity-field"><span>{t("Quantity")}</span><input type="number" min={product.min} max={max} value={quantity} onChange={event => setQuantity(event.target.valueAsNumber || product.min)}/></label>}
-      <div className="row"><button className="btn secondary" disabled={!tenant.available || !valid} onClick={() => buy('shop')}>{t("Add to cart")}</button>
-      <button className="btn primary" disabled={!tenant.available || !valid} onClick={() => buy('checkout')}>{t("Buy now")}</button></div>
+      <div className="row"><button className="btn secondary" disabled={!takingOrders || !valid} onClick={() => buy('shop')}>{t("Add to cart")}</button>
+      <button className="btn primary" disabled={!takingOrders || !valid} onClick={() => buy('checkout')}>{t("Buy now")}</button></div>
     </div></section><ProductReviews reviews={reviews} sample={getDemoReview(product)}/><Shelf title={t("Related products")} href={base + '/category/' + product.categoryId} products={related}/></>
 }

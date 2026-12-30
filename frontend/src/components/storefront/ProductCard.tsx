@@ -6,7 +6,7 @@ import { Badge } from '../common/ui'
 import { StoredImage } from '../common/StoredImage'
 import { useShopping } from '../../features/cart/useShopping'
 import { WishlistButton } from './WishlistButton'
-import { useTenant } from '../../hooks/useApp'
+import { useTakingOrders, useTenant } from '../../hooks/useApp'
 import { adjustStock, availableVariants, customerStock, packLabel, packStockStatus, percentage, productImages, stockStatusTone, stockUsed } from '../../services/commerce'
 import type { Product, Variant } from '../../types/domain'
 import { money } from '../../utils/format'
@@ -24,6 +24,7 @@ export function ProductCard({ product, variant: shownVariant, packs = availableV
   const t = useTranslation()
   const { name } = useCatalogText()
   const tenant = useTenant()
+  const takingOrders = useTakingOrders(tenant)
   const { base, cart, add } = useShopping()
   const [selected, setSelected] = useState('')
   const variant = packs.find(item => item.id === selected) ?? shownVariant ?? packs.find(item => customerStock(item) >= product.min) ?? packs[0]
@@ -33,7 +34,7 @@ export function ProductCard({ product, variant: shownVariant, packs = availableV
   const quantityInBag = lines.find(line => line.weightGrams === undefined)?.quantity ?? 0
   const used = lines.reduce((sum, line) => sum + stockUsed(line), 0)
   const remaining = Math.max(0, Math.floor(adjustStock(Math.min(customerStock(variant), product.max), -used)))
-  const status = customerStock(variant) >= product.min ? packStockStatus(variant, product.low) : 'Out of stock'
+  const status = packStockStatus(variant, product.low, product.min)
   const inBag = quantityInBag > 0
   const addQuantity = inBag ? 1 : product.min
   const productName = name(product)
@@ -56,7 +57,7 @@ export function ProductCard({ product, variant: shownVariant, packs = availableV
         {inBag && <span><strong>{quantityInBag}</strong><span className="sr-only"> {t('in your bag')}</span></span>}
         <button type="button" className={inBag ? undefined : 'btn add-btn'}
           aria-label={t(inBag ? 'Add one more {name} to cart' : 'Add {name} to cart', { name: productName })}
-          disabled={remaining < addQuantity || !tenant.available} onClick={() => add(product.id, variant.id, addQuantity)}>
+          disabled={remaining < addQuantity || !takingOrders} onClick={() => add(product.id, variant.id, addQuantity)}>
           <Plus size={16} aria-hidden="true"/>{!inBag && t('Add')}
         </button>
       </div>

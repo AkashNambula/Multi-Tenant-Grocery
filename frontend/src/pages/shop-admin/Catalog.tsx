@@ -66,20 +66,20 @@ export function Inventory() {
   const [filter, setFilter] = useState('')
   const [page, setPage] = useState(1)
   const [editing, setEditing] = useState<StockRow>()
-  const status = ({ product, variant }: StockRow) => packStockStatus(variant, product.low)
+  const status = ({ product, variant }: StockRow) => packStockStatus(variant, product.low, product.min)
   const rows = db.products.filter(item => item.tenantId === tenant.id && !item.archived && [item.name, name(item), item.sku].join(' ').toLowerCase().includes(query.toLowerCase()))
     .flatMap(product => availableVariants(product).map(variant => ({ product, variant }))).filter(item => !filter || status(item) === filter)
   const current = Math.min(page, Math.max(1, Math.ceil(rows.length / 12)))
   return <><PageHead title={t("Inventory")} detail={t("Track stock by pack and review quantity changes.")}/><section className="panel"><div className="toolbar">
     <input placeholder={t('Search products or product code…')} aria-label={t("Search inventory")} value={query} onChange={event => { setQuery(event.target.value); setPage(1) }}/>
     <select aria-label={t("Stock status")} value={filter} onChange={event => { setFilter(event.target.value); setPage(1) }}><option value="">{t("All statuses")}</option>{['In stock', 'Low stock', 'Out of stock'].map(item => <option value={item} key={item}>{t(item)}</option>)}</select>
-  </div><Table rows={rows.slice((current - 1) * 12, current * 12)} getKey={item => item.variant.id} columns={[
+  </div><Table mobileCards rows={rows.slice((current - 1) * 12, current * 12)} getKey={item => item.variant.id} columns={[
     { title: 'Product', cell: item => name(item.product) }, { title: 'Product code', cell: item => item.product.sku }, { title: 'Pack', cell: item => t(packLabel(item.variant)) },
     { title: 'Available', cell: item => item.variant.stock }, { title: 'Status', cell: item => {
       const currentStatus = status(item)
       return <select className={'badge status-select badge-' + stockStatusTone(currentStatus)}
         aria-label={t('Change stock status for {name} ({pack})', { name: name(item.product), pack: t(packLabel(item.variant)) })}
-        disabled={item.variant.stock === 0} value={item.variant.stock === 0 ? 'Out of stock' : item.variant.stockOverride ?? ''}
+        disabled={item.variant.stock < item.product.min} value={item.variant.stock < item.product.min ? 'Out of stock' : item.variant.stockOverride ?? ''}
         onChange={event => {
           const override = stockOverrides.find(value => value === event.target.value)
           const error = mockApi.updateStockStatus(tenant.id, item.product.id, item.variant.id, override)
@@ -91,7 +91,7 @@ export function Inventory() {
     } },
     { title: 'Action', cell: item => <button className="link-btn" onClick={() => setEditing(item)}>{t("Update stock")}</button> },
   ]}/><Pager page={current} size={12} count={rows.length} setPage={setPage}/></section>
-  <section className="panel"><h2>{t("Inventory history")}</h2><Table rows={db.stock.filter(item => item.tenantId === tenant.id).slice(0, 20)} getKey={item => item.id} empty={t("No inventory changes yet")} columns={[
+  <section className="panel"><h2>{t("Inventory history")}</h2><Table mobileCards rows={db.stock.filter(item => item.tenantId === tenant.id).slice(0, 20)} getKey={item => item.id} empty={t("No inventory changes yet")} columns={[
     { title: 'Product', cell: item => t(item.product) }, { title: 'Pack', cell: item => t(item.pack) }, { title: 'Previous', cell: item => item.from },
     { title: 'Updated', cell: item => item.to }, { title: 'Reason', cell: item => t(item.reason ?? '—') }, { title: 'Date', cell: item => dateLabel(item.date) },
   ]}/></section>

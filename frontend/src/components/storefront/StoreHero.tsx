@@ -2,7 +2,7 @@ import { useCatalogText, useTranslation } from '../common/Language'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { ArrowRight, ChevronLeft, ChevronRight, ShoppingBasket } from 'lucide-react'
-import { availableVariants, packLabel, percentage } from '../../services/commerce'
+import { availableVariants, customerStock, packLabel, percentage } from '../../services/commerce'
 import type { Product, Tenant, Variant } from '../../types/domain'
 import { StoredImage } from '../common/StoredImage'
 import { PackPrice, ProductImage } from './ProductCard'
@@ -12,13 +12,13 @@ type Promotion = { product: Product; variant: Variant; kind: 'offer' | 'best' }
 function getPromotions(offers: Product[], bestSelling: Product[]) {
   const deals = offers.flatMap(product => {
     const variant = availableVariants(product)
-      .filter(pack => pack.stock >= product.min && percentage(pack) > 0)
+      .filter(pack => customerStock(pack) >= product.min && percentage(pack) > 0)
       .sort((a, b) => percentage(b) - percentage(a))[0]
     return variant ? [{ product, variant, kind: 'offer' as const }] : []
   }).sort((a, b) => percentage(b.variant) - percentage(a.variant))
 
   const popular = bestSelling.flatMap(product => {
-    const variant = availableVariants(product).find(pack => pack.stock >= product.min)
+    const variant = availableVariants(product).find(pack => customerStock(pack) >= product.min)
     return variant ? [{ product, variant, kind: 'best' as const }] : []
   })
 
