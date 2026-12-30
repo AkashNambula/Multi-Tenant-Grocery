@@ -700,3 +700,31 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; padd
   .hero-promotion .hero-copy { padding-inline: 15px 8px; }
   .hero-promotion .btn { padding-inline: 10px; }
 }
+
+/* Customer order details: compact reference, clear actions and separated payment. */
+.customer-order-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.customer-order-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 16px 24px; margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line); font-size: .9rem; }
+.customer-order-meta > div { min-width: 0; margin-right: auto; }
+.customer-order-reference { margin-top: 4px; font-family: ui-monospace, monospace; font-size: .82rem; overflow-wrap: anywhere; user-select: all; }
+.customer-order-summary { grid-template-columns: minmax(0, 1.45fr) minmax(280px, 1fr); gap: 20px; }
+.customer-order-summary h2, .customer-order-share h2 { font-size: 1.2rem; }
+.customer-order-summary .list-lines > .between { padding-block: 16px; gap: 20px; }
+.customer-order-summary .list-lines strong:last-child { white-space: nowrap; }
+.customer-order-summary .total-lines { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--line); gap: 12px; font-size: .94rem; }
+.customer-order-summary .total { padding-top: 16px; font-size: 1.15rem; }
+.customer-order-payment { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+.customer-order-payment h3 { font-size: 1rem; margin-bottom: 8px; }
+.customer-order-summary .customer-order-delivery > p { line-height: 1.75; }
+.customer-order-share { margin-top: 20px; }
+.customer-order-share > .between { gap: 20px; flex-wrap: wrap; }
+.customer-order-share .row { flex-wrap: wrap; gap: 10px; }
+.customer-order-share p { margin-top: 6px; max-width: 46ch; font-size: .9rem; }
+@media (max-width: 1100px) { .customer-order-summary { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) {
+  .customer-order-actions { width: 100%; }
+  .customer-order-actions .btn { flex: 1; }
+  .customer-order-meta { gap: 12px; }
+  .customer-order-meta > div { flex-basis: 100%; }
+  .customer-order-share .row { width: 100%; }
+  .customer-order-share .btn { flex: 1; }
+}

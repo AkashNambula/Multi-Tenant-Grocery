@@ -80,19 +80,19 @@ export function OrdersTable({ orders, link, showCustomer = true, editStatus = fa
     { title: 'Status', cell: order => editStatus ? <OrderStatusEditor order={order}/> : <OrderStatusBadge order={order}/> },
   ]}/>
 }
-export function OrderSummary({ order }: { order: Order }) {
+export function OrderSummary({ order, customer = false }: { order: Order; customer?: boolean }) {
   const t = useTranslation()
   const { name } = useCatalogText()
   const locale = useLanguage() === 'te' ? 'te-IN' : 'en-IN'
-  return <div className="order-grid">
+  return <div className={customer ? "order-grid customer-order-summary" : "order-grid"}>
     <section className="panel"><h2>{t("Items ordered")}</h2><div className="list-lines">{order.items.map(item => <div key={lineKey(item)} className="between"><div><strong>{name(item)}</strong><p className="muted">{t(item.pack)}{item.weightGrams === undefined && ' · ' + t('Qty {quantity}', { quantity: item.quantity })}</p></div><strong>{money(item.price * item.quantity)}</strong></div>)}</div>
       <div className="total-lines"><div className="between"><span>{t("MRP subtotal")}</span><span>{money(order.subtotal)}</span></div><div className="between"><span>{t("Discount")}</span><span>−{money(order.discount)}</span></div>
         {order.coupon && <div className="between"><span>{t('Coupon {code}', { code: order.coupon.code })}</span><span>−{money(order.coupon.amount)}</span></div>}
         <div className="between"><span>{t("Delivery")}</span><span>{money(order.delivery)}</span></div><div className="between total"><strong>{t("Total")}</strong><strong>{money(order.total)}</strong></div></div>
     </section>
-    <section className="panel"><h2>{t("Delivery & payment")}</h2><p><strong>{order.name}</strong><br/>{order.mobile}</p><p>{addressLabel(order.address)}</p>
+    <section className="panel customer-order-delivery"><h2>{t(customer ? "Delivery address" : "Delivery & payment")}</h2><p><strong>{order.name}</strong><br/>{order.mobile}</p><p>{addressLabel(order.address)}</p>
       {order.instructions && <p>{t('Delivery instructions')} · {order.instructions}</p>}{order.notes && <p>{t('Order notes')} · {order.notes}</p>}
-      <p>{t(order.payment)} · {t(paymentStatus(order))}</p><p className="muted">{t('Placed {date}', { date: dateLabel(order.date, locale) })}</p><OrderStatusBadge order={order}/>
+      <div className={customer ? "customer-order-payment" : undefined}>{customer && <h3>{t("Payment")}</h3>}<p>{t(order.payment)} · {t(paymentStatus(order))}</p>{!customer && <><p className="muted">{t('Placed {date}', { date: dateLabel(order.date, locale) })}</p><OrderStatusBadge order={order}/></>}</div>
       {order.history && order.history.length > 1 && <ol className="list-lines" aria-label={t('Order tracking')}>
         {order.history.map((entry, index) => <li className="between" key={entry.date + index}>
           <span>{t(entry.status)}</span><small>{dateLabel(entry.date, locale)}</small>

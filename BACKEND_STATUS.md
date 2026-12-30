@@ -257,3 +257,25 @@ Snapshot against Git HEAD, including untracked source files. Runtime and ignored
 | frontend/tests/run-api-suite.mjs | 12 | 0 |
 | frontend/tests/tenant-routing.mjs | 163 | 162 |
 | frontend/vite.config.ts | 7 | 2 |
+
+
+### Customer order detail layout verification (30 December 2026)
+
+- Replaced the oversized order-ID heading with Order details and a selectable, wrapping full reference. Grouped cancel/reorder controls and placed status/date in a compact metadata row.
+- Scoped customer summary spacing, separated address/payment sections, and simplified WhatsApp action layout with responsive wrapping. Existing order amounts, API operations, cancellation, reorder, reviews, and sharing handlers are retained.
+- Added Telugu labels and updated browser assertions for the new heading, full reference, delivery address, and payment section.
+- Production build passed (11.93s), with existing bundle-size and Zod annotation warnings.
+- Focused browser verification against an isolated MySQL-backed application passed: order reference, address/payment sections, WhatsApp preview dialog, session restoration after refresh, and no horizontal overflow at 1440, 768 and 390 pixels. Screenshot inspected at backend/.test-runtime/order-ui.png (ignored diagnostic artifact).
+- Backend MySQL tests passed: 9 passed in 114.86s, one existing Starlette deprecation warning. Tenant browser suite passed hostname resolution, slug validation, URL generation, refresh, and production portal isolation.
+- Full smoke suite did not complete. Initial attempt was invalidated by rebuilding served assets during execution. The subsequent untouched-build attempt stopped at Orchard Grocery admin login with Chromium ERR_NETWORK_IO_SUSPENDED and a request-idle timeout (frontend-smoke.mjs:517); no successful full smoke result is claimed for this change. Diagnostics are in ignored backend/.test-runtime/onevisit_e2e_c380320504124d5c81e1e65ec210cd08/.
+- No application database reset, commit, or push was performed.
+
+Current UI-change diff against HEAD:
+
+| File | Added | Removed |
+| --- | ---: | ---: |
+| frontend/src/assets/styles.css | 28 | 0 |
+| frontend/src/components/common/Orders.tsx | 4 | 4 |
+| frontend/src/constants/telugu.ts | 4 | 0 |
+| frontend/src/pages/customer/Account.tsx | 5 | 4 |
+| frontend/tests/frontend-smoke.mjs | 6 | 3 |

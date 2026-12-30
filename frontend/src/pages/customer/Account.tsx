@@ -143,6 +143,7 @@ export function MyOrders() {
 }
 export function CustomerOrder({ success = false }: { success?: boolean }) {
   const t = useTranslation()
+  const locale = useLanguage() === 'te' ? 'te-IN' : 'en-IN'
   const { name } = useCatalogText()
   const { orderId } = useParams()
   const { orders, tenant, customer, base } = useAccount()
@@ -154,9 +155,9 @@ export function CustomerOrder({ success = false }: { success?: boolean }) {
   const message = orderWhatsAppMessage(order, tenant, t, name)
   const chat = whatsAppChatUrl(tenant.whatsapp, message)
   const details = <>
-    <OrderSummary order={order}/>
+    <OrderSummary order={order} customer={!success}/>
     {order.status === 'Delivered' && <OrderReviews key={order.id} order={order}/>}
-    {chat && <section className="panel whatsapp-panel"><div className="between"><div><h2>{t("WhatsApp order message")}</h2><p className="muted">{t('Tap Send in WhatsApp to share your order with the store.')}</p></div>
+    {chat && <section className="panel whatsapp-panel customer-order-share"><div className="between"><div><h2>{t("WhatsApp order message")}</h2><p className="muted">{t('Tap Send in WhatsApp to share your order with the store.')}</p></div>
       <div className="row"><button className="btn secondary" onClick={() => setPreview(true)}>{t("Preview message")}</button>
         <a className="btn primary" href={chat} target="_blank" rel="noopener noreferrer"><MessageCircle size={18} aria-hidden="true"/> {t("Open WhatsApp")}</a></div></div>
       </section>}
@@ -169,9 +170,9 @@ export function CustomerOrder({ success = false }: { success?: boolean }) {
   if (success) return <><section className="success-banner"><CheckCircle2 size={34}/><h1>{t('Order placed')}</h1><p>{t('Order {id} · {store}', { id: order.id, store: name(tenant) })}</p>
     <div className="row"><Link className="btn primary" to={joinRoute(base)}>{t('Continue shopping')}</Link><Link className="btn secondary" to={base + '/my-orders/' + order.id}>{t('View order')}</Link></div></section>
     {details}</>
-  return <AccountShell customerName={customer.name} title={t('Order {id}', { id: order.id })} action={<><CustomerCancelOrder key={order.id} order={order}/><button className="btn primary" onClick={async () => {
+  return <AccountShell customerName={customer.name} title={t('Order details')} action={<div className="customer-order-actions"><CustomerCancelOrder key={order.id} order={order}/><button className="btn primary" onClick={async () => {
     const { error, skipped } = await groceryApi.reorder(tenant.id, order.id)
     setProblem([error, ...skipped].filter(Boolean).join(' '))
     if (!error) navigate(base + '/cart', { state: { skipped } })
-  }}>{t('Reorder')}</button></>}><Problem>{problem}</Problem>{details}</AccountShell>
+  }}>{t('Reorder')}</button></div>}><div className="customer-order-meta"><div><span className="muted">{t('Order reference')}</span><p className="customer-order-reference">{order.id}</p></div><OrderStatusBadge order={order}/><span className="muted">{t('Placed {date}', { date: dateLabel(order.date, locale) })}</span></div><Problem>{problem}</Problem>{details}</AccountShell>
 }
