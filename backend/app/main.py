@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -7,7 +9,8 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 
 from .config import settings
 from .dependencies import Db
-from .routers import authentication, media, platform, shop, storefront
+from .repositories import DEMO_SLUG
+from .routers import authentication, business, demo, media, platform, shop, storefront
 
 app = FastAPI(title="OneVisit Grocery API", version="1.0.0")
 class ConfiguredCORSMiddleware(CORSMiddleware):
@@ -23,6 +26,18 @@ app.add_middleware(ConfiguredCORSMiddleware,
 @app.middleware("http")
 async def protect_browser_requests(request: Request, call_next):
     origin = request.headers.get("origin")
+    if request.url.path.startswith("/api/") and not request.url.path.startswith("/api/demo/"):
+        demo_host = f"{DEMO_SLUG}.{settings.app_base_domain}"
+        try:
+            site_host = urlsplit(origin or "").hostname
+            referer = urlsplit(request.headers.get("referer", ""))
+            source_host = referer.hostname
+        except ValueError:
+            return JSONResponse({"detail": "Invalid request origin."}, status_code=400)
+        if (demo_host in {site_host, source_host, request.url.hostname}
+                or (source_host in {"localhost", "127.0.0.1", "::1"}
+                    and (referer.path + "/").startswith(f"/store/{DEMO_SLUG}/"))):
+            return JSONResponse({"detail": "The demo only serves its read-only sample data."}, status_code=403)
     if request.method in {"POST", "PUT", "PATCH", "DELETE"} and origin and not settings.allows_origin(origin):
         return JSONResponse({"detail": "Request origin is not allowed."}, status_code=403)
     if request.method in {"POST", "PUT", "PATCH"} and request.url.path.startswith("/api/"):
@@ -69,6 +84,6 @@ def ready(db: Db):
     return {"status": "ready"}
 
 
-for router in (authentication.router, platform.router, shop.router, storefront.router, media.router):
+for router in (authentication.router, business.router, demo.router, platform.router, shop.router, storefront.router, media.router):
     api.include_router(router)
 app.include_router(api)

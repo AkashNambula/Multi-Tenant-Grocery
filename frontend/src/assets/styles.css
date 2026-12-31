@@ -107,6 +107,7 @@ dialog:has(.product-import) { max-width: min(880px, calc(100% - 26px)); }
 .password-toggle { position: absolute; inset: 2px 2px 2px auto; width: 40px; color: var(--muted); }
 .auth-panel > .text-link { display: inline-block; margin-top: 16px; }
 .auth-store-list { display: grid; gap: 12px; margin-top: 16px; }
+.store-request-filters { margin-block: 14px; }
 .store-login-links { margin-block: 12px; }
 .store-url-fields { display: grid; gap: 12px; margin-block: 8px 14px; }
 .store-url-fields fieldset { display: grid; min-width: 0; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 10px; }

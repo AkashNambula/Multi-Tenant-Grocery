@@ -5,7 +5,7 @@ const local = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostn
 export const apiBase = (import.meta.env.VITE_API_BASE_URL || (local ? '/api' : 'https://api.' + appConfig.baseDomain + '/api')).replace(/\/$/, '')
 export type Scope = { role: Role; slug?: string }
 type Credentials = { accessToken: string; session: Session; slug?: string }
-type ApiOptions = { method?: string; body?: unknown; scope?: Scope }
+type ApiOptions = { method?: string; body?: unknown; scope?: Scope; credentials?: RequestCredentials }
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string, readonly retryAfter?: number) { super(message) }
@@ -18,12 +18,12 @@ const scopeKey = (scope: Scope) => scope.role === 'shop-admin' ? scope.role : sc
 const matches = (entry: Credentials | undefined, scope: Scope) =>
   entry && (scope.role !== 'shop-admin' || !scope.slug || entry.slug === scope.slug) ? entry : undefined
 
-async function send<T>(path: string, method: string, body?: unknown, token?: string): Promise<T> {
+async function send<T>(path: string, method: string, body?: unknown, token?: string, credentials: RequestCredentials = 'include'): Promise<T> {
   try {
     const headers = new Headers()
     if (token) headers.set('Authorization', 'Bearer ' + token)
     if (body !== undefined && !(body instanceof FormData)) headers.set('Content-Type', 'application/json')
-    const response = await fetch(apiBase + path, { method, headers, credentials: 'include',
+    const response = await fetch(apiBase + path, { method, headers, credentials,
       keepalive: path.startsWith('/auth/refresh'),
       body: body === undefined || body instanceof FormData ? body : JSON.stringify(body) })
     if (!response.ok) {
@@ -79,15 +79,15 @@ export async function restoreCredentials(scope: Scope, force = false) {
   finally { refreshing.delete(key) }
 }
 
-export async function api<T>(path: string, { method = 'GET', body, scope }: ApiOptions = {}): Promise<T> {
+export async function api<T>(path: string, { method = 'GET', body, scope, credentials }: ApiOptions = {}): Promise<T> {
   const token = scope && getCredentials(scope)?.accessToken
-  try { return await send<T>(path, method, body, token) }
+  try { return await send<T>(path, method, body, token, credentials) }
   catch (error) {
     if (!scope || !token || !(error instanceof ApiError) || error.status !== 401) throw error
     const current = getCredentials(scope)
     const result = current && current.accessToken !== token ? current : await restoreCredentials(scope, true)
     if (!result && method !== 'GET') throw error
-    return send<T>(path, method, body, result?.accessToken)
+    return send<T>(path, method, body, result?.accessToken, credentials)
   }
 }
 

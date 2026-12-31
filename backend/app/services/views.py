@@ -43,17 +43,11 @@ def store_view(db, store, *, scope="public"):
     if scope == "shop" and "settings" in access:
         result["email"] = store.details.get("email", "")
         result.update({k: v for k, v in config.details.items() if k == "deliveryAreas"})
-    if scope != "directory":
-        rules = tenant_rows(db, m.Zone, store, *([] if scope == "platform" or (scope == "shop" and "settings" in access) else [m.Zone.active.is_(True)]),
-                            order=(m.Zone.created_at,))
-        result["deliveryRules"] = [{"area": row.area, "city": row.city, "pin": row.pin, "delivery": float(row.delivery),
-                                    "minimum": float(row.minimum), "active": row.active} for row in rules]
+    rules = tenant_rows(db, m.Zone, store, *([] if scope == "platform" or (scope == "shop" and "settings" in access) else [m.Zone.active.is_(True)]),
+                        order=(m.Zone.created_at,))
+    result["deliveryRules"] = [{"area": row.area, "city": row.city, "pin": row.pin, "delivery": float(row.delivery),
+                                "minimum": float(row.minimum), "active": row.active} for row in rules]
     return result
-
-
-def directory(db):
-    rows = db.scalars(select(m.Store).where(m.Store.active.is_(True)).order_by(m.Store.created_at, m.Store.id))
-    return [store_view(db, row, scope="directory") for row in rows]
 
 
 def empty(db, *, private=False):

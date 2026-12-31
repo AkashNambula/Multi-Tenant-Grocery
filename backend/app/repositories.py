@@ -9,10 +9,12 @@ from sqlalchemy import select
 from . import models as m
 
 
+DEMO_SLUG = "demo"
+
 DEFAULT_MODULES = ("dashboard", "products", "categories", "inventory", "orders", "customers",
                    "banners", "reports", "settings")
 ALIASES = {"sri-lakshmi-kirana": "lakshmi", "fresh-mart": "freshmart", "venkateswara-supermarket": "venkateswara"}
-RESERVED = set("admin api www mail smtp ftp support help auth login dashboard assets static cdn dev staging test localhost status app portal".split()) | set(ALIASES)
+RESERVED = set("admin api www mail smtp ftp support help auth login dashboard assets static cdn dev staging test localhost status app portal".split()) | set(ALIASES) | {DEMO_SLUG}
 
 
 def uid():
@@ -44,6 +46,8 @@ def tenant_rows(db, entity, store, *conditions, order=()):
 
 
 def resolve_store(db, slug, *, locked=False, allow_inactive=False):
+    if slug.lower() == DEMO_SLUG:
+        fail("This demo is read-only.", 403)
     query = select(m.Store).where(m.Store.slug == ALIASES.get(slug, slug))
     if locked:
         query = query.with_for_update().execution_options(populate_existing=True)

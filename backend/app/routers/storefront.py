@@ -11,9 +11,7 @@ router = APIRouter(tags=["Storefront"])
 
 @router.get("/directory")
 def directory(db: Db):
-    result = views.empty(db)
-    result["tenants"] = views.directory(db)
-    return result
+    return views.empty(db)
 
 
 @router.get("/stores/{slug}")

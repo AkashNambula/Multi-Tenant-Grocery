@@ -9,6 +9,8 @@ import { DataForm, ImageField, options } from '../../components/forms/Fields'
 import { Table } from '../../components/tables/Table'
 import { toast, useDb, useTenant } from '../../hooks/useApp'
 import { groceryApi } from '../../services/groceryApi'
+import { api } from '../../services/apiClient'
+import { errorMessage } from '../../services/workspace'
 import { DeliveryZones } from '../shop-admin/DeliveryZones'
 import { businessHours, takingOrders } from '../../services/storeHours'
 import type { Tenant } from '../../types/domain'
@@ -168,7 +170,7 @@ function StoreForm({ tenant }: { tenant?: Tenant }) {
   const slugHint = slug && !slugProblem ? new URL(storeUrls(slug).production.storefront).hostname : undefined
   const fields = [...storeFields.map(field => field.name === 'slug' ? { ...field, disabled: !!tenant, hint: slugHint } : field),
     { name: 'adminPassword', label: tenant ? 'New Shop Admin password (optional)' : 'Shop Admin password', type: 'password' as const,
-      autoComplete: 'new-password', hint: 'Use a fictional password for this demo.' }]
+      autoComplete: 'new-password', hint: 'Set the initial password for direct creation. The owner also receives a secure setup link.' }]
   return <><PageHead title={tenant ? 'Edit store' : 'Create store'} detail="Configure store identity and assign Shop Admin access.">
     <Link className="btn secondary" to={joinRoute(site.superBase, tenant ? 'stores/' + tenant.id : 'stores')}>Cancel</Link>
   </PageHead><section className="panel editor-panel">
@@ -231,6 +233,7 @@ export function StoreDetails() {
   const site = useTenantSite()
   const location = useLocation()
   const navigate = useNavigate()
+  const [sendingInvite, setSendingInvite] = useState(false)
   const tenant = tenants.find(item => item.id === storeId)
   if (!tenant) return <Empty title="Store not found"/>
   const { slug } = tenant
@@ -246,6 +249,18 @@ export function StoreDetails() {
       <Link className="text-link" to={tenantHref(site, tenant, 'login')}>Customer sign-in and registration link</Link>
     </div>
     <StoreUrlFields slug={slug}/>
+    {tenant.active && tenant.adminEnabled !== false && tenant.adminEmail &&
+      <button type="button" className="btn secondary" disabled={sendingInvite} onClick={async () => {
+        setSendingInvite(true)
+        try {
+          await api('/platform/stores/' + tenant.id + '/invitation', { method: 'POST', scope: { role: 'super-admin' } })
+          toast('Setup email requested')
+        } catch (error) {
+          toast(errorMessage(error), 'error')
+        } finally {
+          setSendingInvite(false)
+        }
+      }}>{sendingInvite ? 'Requesting setup email?' : 'Resend setup email'}</button>}
     <dl className="details-grid">{Object.entries({
       Status: tenant.active ? 'Active' : 'Inactive', Theme: storeThemes[storeThemeId(tenant.theme)].name, Owner: tenant.owner, Email: tenant.email, Mobile: tenant.mobile, WhatsApp: tenant.whatsapp,
       'Tenant ID': tenant.id, Address: tenant.address, 'Shop Admin': tenant.username, 'Shop Admin access': tenant.active && tenant.adminEnabled !== false ? 'Enabled' : 'Disabled',
@@ -276,6 +291,8 @@ function StoreUrlFields({ slug, copy = true }: { slug: string; copy?: boolean })
     {copy && <div className="row">
       <button type="button" className="btn secondary" onClick={() => void copyUrl(active.storefront, 'Customer URL')}>Copy Customer URL</button>
       <button type="button" className="btn secondary" onClick={() => void copyUrl(active.admin, 'Shop Admin URL')}>Copy Shop Admin URL</button>
+      <Link className="btn secondary" to={active.storefront} target="_blank" rel="noopener noreferrer">Open storefront</Link>
+      <Link className="btn secondary" to={active.admin} target="_blank" rel="noopener noreferrer">Open Shop Admin portal</Link>
     </div>}
     <Problem>{problem}</Problem>
     {Object.entries(urls).map(([key, group]) => <fieldset key={key}>

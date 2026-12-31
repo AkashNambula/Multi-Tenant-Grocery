@@ -1,5 +1,7 @@
+export const demoSlug = 'demo'
+
 export const reservedSubdomains = new Set([
-  'admin', 'api', 'www', 'mail', 'smtp', 'ftp', 'support', 'help', 'auth', 'login', 'dashboard',
+  demoSlug, 'admin', 'api', 'www', 'mail', 'smtp', 'ftp', 'support', 'help', 'auth', 'login', 'dashboard',
   'assets', 'static', 'cdn', 'dev', 'staging', 'test', 'localhost', 'status', 'app', 'portal',
 ])
 

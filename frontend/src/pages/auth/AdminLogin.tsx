@@ -20,13 +20,15 @@ export function ShopAdminDirectory() {
   const db = useDb()
   const site = useTenantSite()
   const session = useSession('shop-admin')
+  const navigate = useNavigate()
   const assigned = db.tenants.find(item => item.id === session?.tenantId)
   if (assigned) return <Navigate to={tenantHref(site, assigned, 'admin/login')} replace/>
   return <main className="auth-screen"><section className="panel auth-panel">
     <BackButton to={businessHref(site)}/><h1>{t('Choose your store')}</h1>
-    <ul className="auth-store-list">{db.tenants.filter(tenant => tenant.active && tenant.adminEnabled !== false).map(tenant =>
-      <li key={tenant.id}><Link className="wordmark" to={tenantHref(site, tenant, 'admin/login')}><StoreBrand tenant={tenant}/></Link></li>
-    )}</ul>
+    <p className="muted">Enter the store slug from your Shop Admin link.</p>
+    <DataForm schema={z.object({ slug: z.string().trim().toLowerCase().regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/, 'Enter a valid store slug.') })}
+      initial={{ slug: '' }} fields={[{ name: 'slug', label: 'Store slug', wide: true }]} label="Open portal"
+      submit={({ slug }) => { navigate('/store/' + slug + '/admin/login') }}/>
   </section></main>
 }
 
@@ -46,7 +48,7 @@ export function AdminLogin({ tenant }: { tenant?: Tenant }) {
     <div className="customer-auth-shell">
       <div className="admin-auth-toolbar between">
         <Link className="text-link admin-auth-back" to={tenant ? tenantHref(site, tenant) : businessHref(site)}>
-          <ArrowLeft size={17} aria-hidden="true"/>{t(tenant ? 'Back to store' : 'Browse stores')}
+          <ArrowLeft size={17} aria-hidden="true"/>{t(tenant ? 'Back to store' : 'OneVisit home')}
         </Link>
         {tenant && <LanguageSwitch/>}
       </div>

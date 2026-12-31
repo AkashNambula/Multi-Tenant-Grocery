@@ -6,9 +6,8 @@ from sqlalchemy import select
 
 from .. import models as m, schemas as s
 from ..auth import hash_password, revoke_user
-from ..config import settings
 from ..repositories import DEFAULT_MODULES, RESERVED, fail, location_key, shop_member, tenant_rows, uid
-from . import email
+from . import invitations
 from .uploads import publish
 
 INDIA = ZoneInfo("Asia/Kolkata")
@@ -95,7 +94,7 @@ def apply_settings(db, store, actor, data, *, trusted_demo=False, legacy=False):
     return config
 
 
-def save_store(db, actor, values: s.StoreWrite, *, demo=False, tasks=None):
+def save_store(db, actor, values: s.StoreWrite, *, demo=False, tasks=None, invite=False, origin=None):
     store = db.get(m.Store, values.id, with_for_update=True)
     if store and store.slug != values.slug:
         fail("The store slug cannot be changed after creation.")
@@ -118,7 +117,7 @@ def save_store(db, actor, values: s.StoreWrite, *, demo=False, tasks=None):
         data.pop("theme", None)
     apply_settings(db, store, actor, data, trusted_demo=demo, legacy=demo)
     if not user:
-        if not values.password and not demo:
+        if not values.password and not (demo or invite):
             fail("Set a password for the new Shop Admin.")
         if not values.adminEmail and not demo:
             fail("Enter an email address for the new Shop Admin.")
@@ -131,7 +130,7 @@ def save_store(db, actor, values: s.StoreWrite, *, demo=False, tasks=None):
                              modules=list(DEFAULT_MODULES) if values.adminModules is None else values.adminModules)
         db.add(member)
         if tasks:
-            notify_admin(tasks, store, user, created=True)
+            invitations.send(db, tasks, store, user, origin)
     else:
         if values.password or user.username != username or member.active != values.adminEnabled or store.active != values.active:
             revoke_user(db, user.id)
@@ -146,7 +145,7 @@ def save_store(db, actor, values: s.StoreWrite, *, demo=False, tasks=None):
             user.email = values.adminEmail
             revoke_user(db, user.id)
             if tasks:
-                notify_admin(tasks, store, user, created=False)
+                invitations.send(db, tasks, store, user, origin)
         if values.password:
             user.password_hash = hash_password(values.password)
     store.active = values.active
@@ -154,14 +153,6 @@ def save_store(db, actor, values: s.StoreWrite, *, demo=False, tasks=None):
         for entry in tenant_rows(db, m.StoreUser, store, m.StoreUser.role == "customer"):
             revoke_user(db, entry.id)
     return store
-
-
-def notify_admin(tasks, store, user, *, created):
-    subject = "Your Shop Admin account has been created" if created else "Your Shop Admin email address was updated"
-    tasks.add_task(email.deliver, user.email, subject,
-                   f"Store: {store.name}\nUsername: {user.username}\n\n"
-                   f"Sign in at https://{store.slug}.{settings.app_base_domain}/admin/login",
-                   event="shop-admin-account")
 
 
 def toggle_store(db, store, active):

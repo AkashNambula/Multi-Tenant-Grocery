@@ -1,4 +1,4 @@
-import { appConfig, reservedSubdomains } from '../config/appConfig'
+import { appConfig, demoSlug, reservedSubdomains } from '../config/appConfig'
 import type { Tenant } from '../types/domain'
 
 const seedAliases: Record<string, { legacy: string; canonical: string }> = {
@@ -41,7 +41,7 @@ export function suggestStoreSlug(name: string) {
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 63).replace(/-$/, '')
 }
 
-type Application = 'business' | 'super-admin' | 'storefront' | 'shop-admin' | 'not-found' | 'unavailable' | 'unsupported'
+type Application = 'business' | 'demo-store' | 'demo-admin' | 'super-admin' | 'storefront' | 'shop-admin' | 'not-found' | 'unavailable' | 'unsupported'
 export type TenantResolution = {
   hostname: string; pathname: string
   mode: 'path' | 'subdomain'; application: Application
@@ -58,6 +58,7 @@ export function resolveTenant(hostname: string, pathname: string, tenants: reado
   }
   const [root, slugSegment, section] = pathname.split('/').slice(1)
   function resolveStore(slug: string, application: 'shop-admin' | 'storefront') {
+    if (slug === demoSlug) return { ...result, slug, application: application === 'shop-admin' ? 'demo-admin' : 'demo-store' } satisfies TenantResolution
     const tenant = validSlug(slug) && !reservedSubdomains.has(slug)
       ? tenants.find(item => item.slug === slug) ?? tenants.find(item => tenantSlugs(item).includes(slug)) : undefined
     return { ...result, slug, tenant, application: !tenant ? 'not-found' : tenant.active ? application : 'unavailable' } satisfies TenantResolution
@@ -75,6 +76,6 @@ export function resolveTenant(hostname: string, pathname: string, tenants: reado
   if (host === 'admin.' + config.baseDomain) return { ...result, application: 'super-admin' }
   const suffix = '.' + config.baseDomain
   const slug = host.endsWith(suffix) ? host.slice(0, -suffix.length) : ''
-  if (!validSlug(slug) || reservedSubdomains.has(slug)) return { ...result, application: 'unsupported' }
+  if (!validSlug(slug) || (reservedSubdomains.has(slug) && slug !== demoSlug)) return { ...result, application: 'unsupported' }
   return resolveStore(slug, root === 'admin' ? 'shop-admin' : 'storefront')
 }

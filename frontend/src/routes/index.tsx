@@ -6,10 +6,15 @@ import { Empty, PageHead } from '../components/common/ui'
 import { hasShopAccess, shopAdminHome, type ShopModule } from '../constants/shopAccess'
 import { useTenant } from '../hooks/useApp'
 import { AdminLayout } from '../layouts/AdminLayout'
-import { Directory, StoreLayout } from '../layouts/StoreLayout'
+import { StoreLayout } from '../layouts/StoreLayout'
 import { AdminLogin, ShopAdminDirectory } from '../pages/auth/AdminLogin'
 import { useTenantSite } from '../context/TenantSite'
 import { businessHref, joinRoute } from '../services/tenantUrls'
+
+const BusinessLanding = lazy(() => import('../pages/business/Business').then(module => ({ default: module.Landing })))
+const DemoPage = lazy(() => import('../pages/business/Demo').then(module => ({ default: module.DemoPage })))
+const StoreRequests = lazy(() => import('../pages/super-admin/StoreRequests').then(module => ({ default: module.StoreRequests })))
+const SetupPassword = lazy(() => import('../pages/auth/SetupPassword').then(module => ({ default: module.SetupPassword })))
 
 const Overview = () => import('../pages/shop-admin/Overview')
 const Stores = () => import('../pages/super-admin/Stores')
@@ -97,7 +102,12 @@ export function AppRoutes() {
     return <main className="shell"><BackButton to={businessHref(site)}/><Empty title={t(errorTitle[application])}><Link className="btn primary" to={businessHref(site)}>{t('Browse stores')}</Link></Empty></main>
   }
   return <Suspense fallback={<div className="loading shell" role="status">{t('Loading…')}</div>}><Routes>
-    {application === 'business' && <Route index element={<Directory/>}/>}
+    {application === 'business' && <Route index element={<BusinessLanding/>}/>}
+    {application === 'demo-store' && <>
+      <Route path={joinRoute(customerBase)} element={<DemoPage key="customer"/>}/>
+      <Route path={joinRoute(customerBase, 'product/:productId')} element={<DemoPage key="customer"/>}/>
+    </>}
+    {application === 'demo-admin' && <Route path={joinRoute(shopBase, '*')} element={<DemoPage key="admin" admin/>}/>}
     {application === 'super-admin' && <>
     <Route path={joinRoute(superBase, 'login')} element={<AdminLogin/>}/>
     <Route path={joinRoute(superBase, 'forgot-password')} element={<AdminEmailAuth/>}/>
@@ -105,6 +115,7 @@ export function AppRoutes() {
       <Route index element={<Navigate to="dashboard" replace/>}/>
       <Route path="dashboard" element={<StoresPlatformOverview/>}/>
       <Route path="stores" element={<StoresStores/>}/>
+      <Route path="store-requests" element={<StoreRequests/>}/>
       <Route path="stores/create" element={<StoresStoreEditor/>}/>
       <Route path="stores/:storeId" element={<StoresStoreDetails/>}/>
       <Route path="stores/:storeId/edit" element={<StoresStoreEditor/>}/>
@@ -116,6 +127,7 @@ export function AppRoutes() {
       <Route path="settings" element={<StoresSettings platform/>}/>
     </Route></>}
     {application === 'shop-admin' && <>
+    <Route path={joinRoute(shopBase, 'setup-password')} element={site.tenant ? <SetupPassword/> : <ShopAdminDirectory/>}/>
     <Route path={joinRoute(shopBase, 'login')} element={site.tenant ? <AdminLogin key={site.tenant.id} tenant={site.tenant}/> : <ShopAdminDirectory/>}/>
     <Route path={joinRoute(shopBase, 'forgot-password')} element={site.tenant ? <AdminEmailAuth key={site.tenant.id} shop/> : <ShopAdminDirectory/>}/>
     <Route path={shopBase} element={<AdminLayout role="shop-admin"/>}>

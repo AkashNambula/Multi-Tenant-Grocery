@@ -4,13 +4,13 @@ import { ApiError, api, getCredentials, restoreCredentials, type Scope } from '.
 import { resolveTenant } from './tenantResolver'
 
 type WorkspaceScope = { key: string; scope?: Scope }
-type Directory = Database
 export const workspaceUpdates = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('onevisit-data')
 let generation = 0
 
 export function workspaceScope(pathname: string): WorkspaceScope {
   const location = resolveTenant(window.location.hostname, pathname, [])
   if (location.application === 'unsupported') return { key: 'unsupported' }
+  if (location.application === 'demo-store' || location.application === 'demo-admin') return { key: 'demo' }
   if (location.application === 'super-admin') return { key: 'platform', scope: { role: 'super-admin' } }
   if (location.slug !== undefined) {
     const shop = pathname === location.shopBase || pathname.startsWith(location.shopBase + '/')
@@ -29,67 +29,53 @@ function sessionMap(...values: (Session | undefined)[]): Record<string, Session>
     [[session.role === 'customer' ? 'customer:' + session.tenantId : session.role, session]] : []))
 }
 
-function mergeTenants(directory: Tenant[], selected: Tenant[]) {
-  const current = new Set(selected.map(tenant => tenant.id))
-  return [...directory.filter(tenant => !current.has(tenant.id)), ...selected]
+async function identity(slug: string) {
+  try {
+    return await api<Tenant>(storePath(slug) + '/identity')
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error
+    if (error.status === 410) return { id: slug, slug, name: slug, active: false } as Tenant
+    if (error.status !== 404) throw error
+  }
 }
 
-async function load({ key, scope }: WorkspaceScope) {
-  if (key === 'unsupported') return { db: emptyDatabase, sessions: {} }
-  if (key === 'directory') return { db: await api<Database>('/directory'), sessions: {} }
-  if (scope?.role === 'super-admin') {
-    const credentials = await restoreCredentials(scope)
-    if (!credentials) return { db: await api<Database>('/directory'), sessions: {} }
+async function load({ scope }: WorkspaceScope) {
+  if (!scope) return { db: emptyDatabase, sessions: {} }
+  if (scope.role === 'super-admin') {
+    if (!await restoreCredentials(scope)) return { db: emptyDatabase, sessions: {} }
     try {
       return { db: await api<Database>('/platform/workspace', { scope }), sessions: sessionMap(getCredentials(scope)?.session) }
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error
-      return { db: await api<Database>('/directory'), sessions: {} }
+      return { db: emptyDatabase, sessions: {} }
     }
   }
 
-  const directory = await api<Directory>('/directory')
-  const site = resolveTenant(window.location.hostname, window.location.pathname, directory.tenants)
-  const slug = site.tenant?.slug ?? scope?.slug
-  if (scope?.role === 'shop-admin') {
-    const assigned = await restoreCredentials({ role: 'shop-admin' })
-    if (!slug && !assigned?.slug) return { db: directory, sessions: {} }
-    if (!assigned?.slug || (slug && assigned.slug !== slug)) {
-      if (slug && !site.tenant) {
-        try { await api(storePath(slug) + '/identity') }
-        catch (error) {
-          if (error instanceof ApiError && error.status === 410) {
-            const unavailable = { id: slug, slug, name: slug, active: false } as Tenant
-            return { db: { ...directory, tenants: [...directory.tenants, unavailable] }, sessions: {} }
-          }
-          if (!(error instanceof ApiError) || error.status !== 404) throw error
-        }
-      }
-      return { db: directory, sessions: sessionMap(assigned?.session) }
+  const selected = scope.slug ? await identity(scope.slug) : undefined
+  const publicDb = selected ? { ...emptyDatabase, tenants: [selected] } : emptyDatabase
+  if (scope.slug && !selected?.active) return { db: publicDb, sessions: {} }
+
+  if (scope.role === 'shop-admin') {
+    const assigned = await restoreCredentials({ role: scope.role })
+    if (!assigned?.slug) return { db: publicDb, sessions: {} }
+    if (selected && assigned.slug !== selected.slug) {
+      const other = await identity(assigned.slug)
+      return { db: { ...publicDb, tenants: other ? [selected, other] : [selected] }, sessions: sessionMap(assigned.session) }
     }
-    const shopScope = { role: 'shop-admin', slug: assigned.slug } as const
+    const shopScope = { role: scope.role, slug: assigned.slug }
     try {
-      const data = await api<Database>(storePath(assigned.slug) + '/admin/workspace', { scope: shopScope })
-      return { db: { ...data, tenants: mergeTenants(directory.tenants, data.tenants) }, sessions: sessionMap(getCredentials(shopScope)?.session) }
+      const db = await api<Database>(storePath(assigned.slug) + '/admin/workspace', { scope: shopScope })
+      return { db, sessions: sessionMap(getCredentials(shopScope)?.session) }
     } catch (error) {
       if (!(error instanceof ApiError) || ![401, 403, 404, 410].includes(error.status)) throw error
-      return { db: directory, sessions: {} }
+      return { db: publicDb, sessions: {} }
     }
   }
-  if (!slug || !scope || !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(slug)) return { db: directory, sessions: {} }
-  const customerScope = { ...scope, slug }
-  try {
-    await restoreCredentials(customerScope)
-    const data = await api<Database>(storePath(slug), { scope: customerScope })
-    return { db: { ...data, tenants: mergeTenants(directory.tenants, data.tenants) }, sessions: sessionMap(getCredentials(customerScope)?.session) }
-  } catch (error) {
-    if (!(error instanceof ApiError) || ![404, 410].includes(error.status)) throw error
-    if (error.status === 410 && !site.tenant) {
-      const unavailable = { id: slug, slug, name: slug, active: false } as Tenant
-      return { db: { ...directory, tenants: [...directory.tenants, unavailable] }, sessions: {} }
-    }
-    return { db: directory, sessions: {} }
-  }
+  if (!selected) return { db: publicDb, sessions: {} }
+  const customerScope = { ...scope, slug: selected.slug }
+  await restoreCredentials(customerScope)
+  const db = await api<Database>(storePath(selected.slug), { scope: customerScope })
+  return { db, sessions: sessionMap(getCredentials(customerScope)?.session) }
 }
 
 export async function refreshWorkspace(pathname = window.location.pathname) {

@@ -384,3 +384,31 @@ class AuditLog(Created, Base):
 class ImportRecord(Created, Base):
     __tablename__ = "import_records"
     id = identifier(primary_key=True)
+
+
+class StoreRequest(Created, Base):
+    __tablename__ = "store_requests"
+    id = identifier(primary_key=True)
+    contact_key = string(64, unique=True)
+    owner = string()
+    store_name = string()
+    email = string(254)
+    phone = string(10)
+    location = string()
+    message = mapped_column(Text, nullable=False)
+    status = string(12, index=True)
+    reason = mapped_column(Text)
+    store_id = identifier(ForeignKey("stores.id"), unique=True)
+    reviewed_by = identifier(ForeignKey("users.id"))
+    reviewed_at = mapped_column(Timestamp)
+
+
+class ShopInvitation(Base):
+    __tablename__ = "shop_invitations"
+    user_id = identifier(primary_key=True)
+    tenant_id = identifier(nullable=False)
+    email = string(254)
+    digest = string(64, unique=True)
+    expires_at = mapped_column(Timestamp, nullable=False)
+    used_at = mapped_column(Timestamp)
+    __table_args__ = (tenant_fk("store_users", "user_id"),)

@@ -36,6 +36,24 @@ Open http://localhost:5173. The backend launch command listens on port 8001, and
 
 Development mode accepts HTTP origins on localhost, 127.0.0.1 and [::1] at any local port, including Vite fallback ports such as 5174. Production uses the explicit APP_ALLOWED_ORIGINS list and the configured platform domain.
 
+## Business onboarding
+
+The landing page shows working storefront and Shop Admin previews. Use **Request a Store** to submit owner and store details. In **Super Admin ? Store Requests**, review the request, enter a reason, and approve it with a unique slug and Shop Admin username or reject it. Direct creation in **Stores** is still available.
+
+Approved owners receive their storefront and Shop Admin URLs plus a 24-hour, single-use password setup link through the existing SMTP service. **Store details** offers copy and open actions and **Resend setup email**. A resend replaces the previous link. Use the password setup link before signing in to a newly approved store. Direct creation still supports setting an initial password.
+
+| Portal | Local path | Production |
+| --- | --- | --- |
+| Business | `/` | `onevisit.site` |
+| Super Admin | `/super-admin` | `admin.onevisit.site` |
+| Customer demo | `/store/demo` | `demo.onevisit.site` |
+| Shop Admin demo | `/store/demo/admin` | `demo.onevisit.site/admin` |
+| Customer storefront | `/store/:slug` | `{slug}.onevisit.site` |
+| Shop Admin | `/store/:slug/admin` | `{slug}.onevisit.site/admin` |
+| API | `127.0.0.1:8001` | `api.onevisit.site` |
+
+The demos load synthetic data from a read-only API. Browse 12 grocery categories, open product pages with related items, and access Wishlist and Cart from the storefront header. Shop Admin Demo shares the live admin layout and lets you add or edit sample products and stock. These changes are shared by the two demos in the current tab until it reloads. The demos submit no orders and send no mail. The public landing page and directory endpoint expose no tenant list. Apply Alembic revision `20261231_0004` with `.venv/Scripts/python.exe -m alembic upgrade head` from `backend`. See [BUSINESS_ONBOARDING_STATUS.md](BUSINESS_ONBOARDING_STATUS.md) for verification.
+
 ## Accounts and routing
 
 Explicit demo seeding creates superadmin, lakshmi.admin, fresh.admin and venkat.admin. Customers use asha@example.test separately in each store. The fictional demo password is Demo1234!.
@@ -64,7 +82,7 @@ Apply Alembic revision `20261231_0003` with `.venv/Scripts/python.exe -m alembic
 
 ## Browser data migration
 
-If previous records exist in this browser, the directory page provides Export previous browser data. It includes IndexedDB images and excludes password credentials. Treat the downloaded file as private customer data.
+If previous records exist in this browser, the business landing page provides Export previous browser data. It includes IndexedDB images and excludes password credentials. Treat the downloaded file as private customer data.
 
 Import into the intended database before demo seeding when preserving modified demo records from the browser.
 

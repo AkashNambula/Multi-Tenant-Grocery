@@ -1,4 +1,4 @@
-import { appConfig } from '../config/appConfig'
+import { appConfig, demoSlug } from '../config/appConfig'
 import type { TenantResolution } from './tenantResolver'
 import type { Tenant } from '../types/domain'
 
@@ -19,6 +19,11 @@ export function tenantHref(site: TenantResolution, tenant: Tenant, suffix = '') 
   const { slug } = tenant
   return site.mode === 'path' ? joinRoute('/store/' + slug, suffix) :
     joinRoute(storeUrls(slug).production.storefront, suffix)
+}
+
+export function demoHref(site: TenantResolution, admin = false) {
+  const urls = storeUrls(demoSlug)[site.mode === 'path' ? 'local' : 'production']
+  return admin ? urls.admin : urls.storefront
 }
 
 export function businessHref(site: TenantResolution) {

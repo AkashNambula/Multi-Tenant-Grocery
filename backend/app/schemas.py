@@ -333,3 +333,31 @@ class ReviewWrite(Input):
 
 class WishlistWrite(Input):
     saved: bool
+
+
+class StoreApplication(Input):
+    owner: Text
+    storeName: Text
+    email: Email
+    phone: Mobile
+    location: Text
+    message: Long = ""
+
+
+class StoreDecision(Input):
+    status: Literal["approved", "rejected"]
+    reason: Text
+    slug: str | None = Field(default=None, max_length=63)
+    username: str | None = Field(default=None, max_length=120)
+
+
+class InvitationPassword(Input):
+    token: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{43}$")]
+    password: Password
+    confirm: Password
+
+    @model_validator(mode="after")
+    def check_passwords(self):
+        if self.password != self.confirm:
+            raise ValueError("Passwords must match.")
+        return self
