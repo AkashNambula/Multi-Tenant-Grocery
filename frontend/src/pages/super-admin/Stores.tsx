@@ -56,27 +56,62 @@ export function PlatformReports() {
   const coverage = shopModules.map(module => ({
     ...module, count: active.filter(tenant => tenant.adminEnabled !== false && hasShopAccess(tenant, module.key)).length,
   })).sort((a, b) => b.count - a.count)
+  const readiness = [
+    { label: 'Active storefronts', value: active.length, color: 'green' },
+    { label: 'Taking orders', value: tenants.filter(tenant => takingOrders(tenant)).length, color: 'blue' },
+    { label: 'Admin sign-in enabled', value: active.filter(tenant => tenant.adminEnabled !== false).length, color: 'purple' },
+  ]
   return <><PageHead title="Reports" detail="Store readiness and Shop Admin module access."/>
-    <div className="workspace-grid report-grid">
-      <section className="panel workspace-panel"><h2>Store directory report</h2>
-        <div className="toolbar"><select aria-label="Store status" value={filter} onChange={event => setFilter(event.target.value)}>
-          <option value="all">All stores</option><option value="active">Active stores</option><option value="inactive">Inactive stores</option>
-        </select></div>
-        <Table rows={stores} getKey={tenant => tenant.id} empty="No matching stores" columns={[
-          { title: 'Store', cell: tenant => <Link className="text-link" to={joinRoute(superBase, 'stores/' + tenant.id)}>{tenant.name}</Link> },
-          { title: 'Storefront', cell: tenant => <Badge tone={tenant.active ? 'green' : 'gray'}>{tenant.active ? 'Active' : 'Inactive'}</Badge> },
-          { title: 'Taking orders', cell: tenant => takingOrders(tenant) ? 'Yes' : 'No' },
-          { title: 'Admin sign-in', cell: tenant => tenant.active && tenant.adminEnabled !== false ? 'Enabled' : 'Disabled' },
-          { title: 'Tabs granted', cell: tenant => shopModules.filter(module => hasShopAccess(tenant, module.key)).length },
-        ]}/>
+    <div className="workspace-grid report-grid platform-reports">
+      <section className="panel workspace-panel">
+        <h2>Storefront status</h2>
+        {tenants.length ? <div className="report-status-chart">
+          <div className="report-donut" aria-hidden="true" style={{
+            background: `conic-gradient(var(--report-green) ${active.length / tenants.length * 100}%, var(--report-orange) 0)`,
+          }}><div><strong>{tenants.length}</strong><span>Total stores</span></div></div>
+          <dl>
+            <div><dt>Active</dt><dd>{active.length}</dd></div>
+            <div><dt>Inactive</dt><dd>{tenants.length - active.length}</dd></div>
+          </dl>
+        </div> : <Empty title="No stores yet"/>}
       </section>
-      <section className="panel workspace-panel"><h2>Module access across active stores</h2>
+      <section className="panel workspace-panel">
+        <h2>Store readiness</h2>
+        <p className="muted">Share of all stores meeting each condition</p>
+        {tenants.length ? <figure className="report-readiness">
+          <div className="report-axis" aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div>
+          <ul>{readiness.map(({ label, value, color }) =>
+            <li key={label} data-color={color} aria-label={`${label}: ${value} of ${tenants.length}`}>
+              <div className="report-column-track" aria-hidden="true"><div className="report-column-fill"
+                style={{ height: `${value / tenants.length * 100}%` }}/></div>
+              <strong>{value}</strong><span>{label}</span>
+            </li>,
+          )}</ul>
+        </figure> : <Empty title="No stores yet"/>}
+      </section>
+      <section className="panel workspace-panel"><h2>Shop Admin access</h2>
+        <p className="muted">Stores with sign-in and access to each module, out of all active stores.</p>
         {active.length ? <ul className="workspace-list report-breakdown">{coverage.map(({ key, label, count }) =>
           <li key={key}><div className="between"><span>{label}</span><strong>{count} / {active.length}</strong></div>
             <progress value={count} max={active.length} aria-label={label}/></li>,
         )}</ul> : <Empty title="No active stores"/>}
       </section>
     </div>
+    <section className="panel workspace-panel platform-report-directory">
+      <div className="platform-report-heading">
+        <div><h2>Store directory</h2><p className="muted">{stores.length} of {tenants.length} stores</p></div>
+        <select aria-label="Store status" value={filter} onChange={event => setFilter(event.target.value)}>
+          <option value="all">All stores</option><option value="active">Active stores</option><option value="inactive">Inactive stores</option>
+        </select>
+      </div>
+      <Table rows={stores} getKey={tenant => tenant.id} empty="No matching stores" columns={[
+        { title: 'Store', cell: tenant => <Link className="text-link" to={joinRoute(superBase, 'stores/' + tenant.id)}>{tenant.name}</Link> },
+        { title: 'Storefront', cell: tenant => <Badge tone={tenant.active ? 'green' : 'gray'}>{tenant.active ? 'Active' : 'Inactive'}</Badge> },
+        { title: 'Taking orders', cell: tenant => <Badge tone={takingOrders(tenant) ? 'green' : 'gray'}>{takingOrders(tenant) ? 'Open' : 'Closed'}</Badge> },
+        { title: 'Admin sign-in', cell: tenant => tenant.active && tenant.adminEnabled !== false ? 'Enabled' : 'Disabled' },
+        { title: 'Tabs granted', cell: tenant => shopModules.filter(module => hasShopAccess(tenant, module.key)).length },
+      ]}/>
+    </section>
   </>
 }
 
