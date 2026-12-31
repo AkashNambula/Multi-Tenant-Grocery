@@ -9,7 +9,7 @@ Run these PowerShell commands from the repository root. Python 3.14 was used for
 ```powershell
 python -m venv backend/.venv
 backend/.venv/Scripts/python.exe -m pip install -r backend/requirements.txt
-Copy-Item backend/.env.example backend/.env
+if (!(Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
 ```
 
 The existing backend/.env already has the requested localhost MySQL settings. Set DB_PASSWORD manually before initialization. SQLAlchemy URL.create handles special characters. Keep .env private.
@@ -18,7 +18,7 @@ The existing backend/.env already has the requested localhost MySQL settings. Se
 cd backend
 .venv/Scripts/python.exe -m app.cli init-db
 .venv/Scripts/python.exe -m app.cli seed-demo
-.venv/Scripts/python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+.venv/Scripts/python.exe -m app.cli serve
 ```
 
 The initialization command creates the configured database if absent and applies Alembic migrations. Demo seeding is insert-only and records its completion. Run migrations directly with .venv/Scripts/python.exe -m alembic upgrade head.
@@ -31,7 +31,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173. The Vite development and preview servers proxy /api to http://127.0.0.1:8000. Set API_PROXY_TARGET if that port is occupied. Swagger is available at http://127.0.0.1:8000/docs and the API schema at /openapi.json.
+Open http://localhost:5173. The backend launch command listens on port 8001, and both Vite development and preview proxy `/api` to http://127.0.0.1:8001 by default. Swagger is available at http://127.0.0.1:8001/docs and the API schema at /openapi.json.
 
 
 Development mode accepts HTTP origins on localhost, 127.0.0.1 and [::1] at any local port, including Vite fallback ports such as 5174. Production uses the explicit APP_ALLOWED_ORIGINS list and the configured platform domain.
@@ -43,6 +43,24 @@ Explicit demo seeding creates superadmin, lakshmi.admin, fresh.admin and venkat.
 Local paths include /super-admin/login, /store/lakshmi, /store/lakshmi/admin/login, /store/freshmart and /store/venkateswara. Previous seeded slugs remain aliases. Production URLs use onevisit.site, admin.onevisit.site, {storeSlug}.onevisit.site and api.onevisit.site. Configure VITE_API_BASE_URL and VITE_BASE_DOMAIN through frontend environment variables.
 
 For initial accounts without demo records, use python -m app.cli create-admin USERNAME from the backend virtual environment. The command prompts for a password. APP_ENV=production requires APP_JWT_SECRET of at least 32 random characters and APP_COOKIE_SECURE=true. Set APP_ALLOWED_ORIGINS for permitted browser origins. Development generates an ephemeral signing secret when none is configured. Set a stable secret when running multiple workers.
+
+## Email and password recovery
+
+Set these two values in the existing `backend/.env` and restart the backend. All stores and roles use the same Gmail sender through `smtp.gmail.com:465` with TLS.
+
+```dotenv
+SMTP_USERNAME=
+SMTP_APP_PASSWORD=
+```
+
+Enable 2-Step Verification on the sender’s Google account and generate a Google App Password for `SMTP_APP_PASSWORD`. Set `SMTP_USERNAME` to the full Gmail address. [Google App Password setup](https://support.google.com/accounts/answer/185833)
+
+- Each sign-in page has **Forgot password?**. Enter the registered email, verify the six-digit code, and set and confirm the new password. A completed reset revokes all sessions for that account.
+- Set a Super Admin’s recovery email in **Platform settings**. Set a Shop Admin’s email in the store editor. New Shop Admins use **Verify email** on their own store’s sign-in page before signing in.
+- Customers can create an account and sign in immediately. Forgot password uses the email registered at the same store and shows a live resend countdown. Demo addresses under `example.test` are for automated tests.
+- The application emails order confirmations, status changes and cancellations, and sends a welcome message for new Shop Admins. Orders commit before email delivery is attempted.
+
+Apply Alembic revision `20261231_0003` with `.venv/Scripts/python.exe -m alembic upgrade head` from `backend`. See [SMTP_STATUS.md](SMTP_STATUS.md) for security, verification results, and delivery behavior.
 
 ## Browser data migration
 

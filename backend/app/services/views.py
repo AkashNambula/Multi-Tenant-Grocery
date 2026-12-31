@@ -36,7 +36,10 @@ def store_view(db, store, *, scope="public"):
         if "previousTheme" in store.details:
             result["previousTheme"] = store.details["previousTheme"]
     if scope in {"platform", "shop"} and member:
-        result["username"] = db.get(m.User, member.id).username
+        admin = db.get(m.User, member.id)
+        result["username"] = admin.username
+        if scope == "platform":
+            result["adminEmail"] = admin.email
     if scope == "shop" and "settings" in access:
         result["email"] = store.details.get("email", "")
         result.update({k: v for k, v in config.details.items() if k == "deliveryAreas"})

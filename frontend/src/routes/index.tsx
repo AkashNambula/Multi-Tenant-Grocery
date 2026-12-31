@@ -37,6 +37,7 @@ const CustomerAuthCustomerGuard = loadPage(CustomerAuth, module => module.Custom
 const CustomerRegistrationRedirect = loadPage(CustomerAuth, module => module.CustomerRegistrationRedirect)
 const CustomerLogout = loadPage(CustomerAuth, module => module.CustomerLogout)
 const CustomerPasswordReset = loadPage(PasswordReset, module => module.CustomerPasswordReset)
+const AdminEmailAuth = loadPage(PasswordReset, module => module.AdminEmailAuth)
 const OrdersAdminOrderDetail = loadPage(Orders, module => module.AdminOrderDetail)
 const OverviewAdminCustomers = loadPage(Overview, module => module.AdminCustomers)
 const OverviewAdminOrders = loadPage(Overview, module => module.AdminOrders)
@@ -99,6 +100,7 @@ export function AppRoutes() {
     {application === 'business' && <Route index element={<Directory/>}/>}
     {application === 'super-admin' && <>
     <Route path={joinRoute(superBase, 'login')} element={<AdminLogin/>}/>
+    <Route path={joinRoute(superBase, 'forgot-password')} element={<AdminEmailAuth/>}/>
     <Route path={joinRoute(superBase)} element={<AdminLayout role="super-admin"/>}>
       <Route index element={<Navigate to="dashboard" replace/>}/>
       <Route path="dashboard" element={<StoresPlatformOverview/>}/>
@@ -115,6 +117,7 @@ export function AppRoutes() {
     </Route></>}
     {application === 'shop-admin' && <>
     <Route path={joinRoute(shopBase, 'login')} element={site.tenant ? <AdminLogin key={site.tenant.id} tenant={site.tenant}/> : <ShopAdminDirectory/>}/>
+    <Route path={joinRoute(shopBase, 'forgot-password')} element={site.tenant ? <AdminEmailAuth key={site.tenant.id} shop/> : <ShopAdminDirectory/>}/>
     <Route path={shopBase} element={<AdminLayout role="shop-admin"/>}>
       <Route index element={<ShopHome/>}/>
       <Route element={<ShopModuleGuard module="dashboard"/>}><Route path="dashboard" element={<OverviewOverview/>}/></Route>

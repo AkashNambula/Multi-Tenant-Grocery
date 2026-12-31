@@ -22,8 +22,9 @@ def migrate():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Initialize or import OneVisit Grocery data.")
+    parser = argparse.ArgumentParser(description="Run OneVisit Grocery or manage its data.")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("serve", help="Start the local API on http://127.0.0.1:8001.")
     commands.add_parser("init-db", help="Create the configured database if needed and apply migrations.")
     commands.add_parser("seed-demo", help="Insert the original fictional demo stores and users.")
     legacy = commands.add_parser("import-legacy", help="Import a private browser export without replacing existing data.")
@@ -33,6 +34,12 @@ def main():
     password = commands.add_parser("set-password", help="Set a migrated account password using its user ID.")
     password.add_argument("user_id")
     args = parser.parse_args()
+    if args.command == "serve":
+        import uvicorn
+
+        uvicorn.run("app.main:app", host="127.0.0.1", port=8001)
+        return 0
+
     try:
         if args.command == "init-db":
             create_database()

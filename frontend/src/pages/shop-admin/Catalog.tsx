@@ -50,7 +50,7 @@ export function Categories() {
     <button className="btn danger" onClick={async () => {
       const error = await groceryApi.archiveCategory(confirm)
       if (error) { setProblem(error); return }
-      toast('Category archived'); setConfirm(undefined)
+      toast('Category archived', 'destructive'); setConfirm(undefined)
     }}>{t("Archive category")}</button></div></Dialog>}
   </>
 }
@@ -83,7 +83,7 @@ export function Inventory() {
         onChange={async event => {
           const override = stockOverrides.find(value => value === event.target.value)
           const error = await groceryApi.updateStockStatus(tenant.id, item.product.id, item.variant.id, override)
-          toast(error || 'Stock status saved')
+          toast(error || 'Stock status saved', error ? 'error' : 'success')
         }}>
         <option value="">{item.variant.stockOverride ? t("Automatic") : t(currentStatus)}</option>
         {stockOverrides.map(value => <option key={value} value={value} className={'badge-' + stockStatusTone(value)}>{t(value)}</option>)}

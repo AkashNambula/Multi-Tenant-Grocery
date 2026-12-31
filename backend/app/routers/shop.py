@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Query, Request
 from sqlalchemy import func, or_, select
 
 from .. import models as m, schemas as s
@@ -45,9 +45,9 @@ def order(slug: str, order_id: s.Id, request: Request, db: Db):
 
 
 @router.patch("/orders/{order_id}/status", status_code=204)
-def order_status(slug: str, order_id: s.Id, request: Request, values: s.OrderTransition, db: Db):
+def order_status(slug: str, order_id: s.Id, request: Request, values: s.OrderTransition, tasks: BackgroundTasks, db: Db):
     store, actor = authorized_shop(request, db, slug, "orders")
-    orders.transition(db, store, actor, order_id, values.status)
+    orders.transition(db, store, actor, order_id, values.status, tasks)
     audit(db, actor, "order_status", order_id, store)
 
 

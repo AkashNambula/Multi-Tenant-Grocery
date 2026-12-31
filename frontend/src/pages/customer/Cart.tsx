@@ -67,6 +67,7 @@ export function Cart() {
   const edit = async (original: CartItem, next?: CartItem) => {
     const error = await groceryApi.updateCart(tenant.id, original, next)
     if (error) toast(error, 'error')
+    else if (!next) toast('Item removed from cart', 'destructive')
   }
   return <>{backButton}<PageHead title={t("Shopping cart")} detail={name(tenant)}><Link className="btn secondary" to={base + '/products'}>{t("Continue shopping")}</Link></PageHead>
     {skipped.length > 0 && <div className="panel" role="status"><strong>{t("Some items could not be reordered")}</strong>
@@ -218,12 +219,13 @@ export function Checkout() {
           </label>
           <button type="submit" className="btn secondary">{t('Apply')}</button>
         </form>
-        {coupon && <p role="status">{t('{name} applied', { name: coupon.name })}</p>}
+        {coupon && <p className="success-text" role="status">{t('{name} applied', { name: coupon.name })}</p>}
         <Problem>{couponError || appliedError}</Problem>
         {appliedCode && <button type="button" className="link-btn" onClick={() => {
           setCouponCode('')
           setAppliedCode('')
           setCouponError('')
+          toast('Coupon removed', 'destructive')
         }}>{t('Remove coupon')}</button>}
       </details>}
     </Totals>

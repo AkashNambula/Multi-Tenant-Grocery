@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     app_cookie_secure: bool = False
     app_upload_dir: Path = ROOT / "uploads"
     app_max_upload_bytes: int = 5 * 1024 * 1024
+    smtp_username: str = Field(default="", repr=False)
+    smtp_app_password: str = Field(default="", repr=False)
 
     @model_validator(mode="after")
     def validate_settings(self):

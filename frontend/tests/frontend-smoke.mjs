@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { text } from 'node:stream/consumers'
 import { chromium } from 'playwright-core'
 
@@ -58,6 +58,23 @@ async function click(name, scope = page) {
   await currentPage.locator('[aria-busy="true"]').first().waitFor({ state: 'hidden' })
   await target.click()
   await currentPage.waitForFunction(() => window.groceryRequestsIdle?.() ?? true)
+}
+async function verifyEmail(address) {
+  const mailbox = process.env.TEST_MAILBOX_FILE
+  assert(mailbox, 'Run the browser suite through the API test runner.')
+  const deadline = Date.now() + 10_000
+  while (Date.now() < deadline) {
+    const messages = existsSync(mailbox) ? readFileSync(mailbox, 'utf8').trim().split('\n').filter(Boolean) : []
+    const codes = messages.map(line => JSON.parse(line)).filter(message => message.to === address)
+      .map(message => message.body.match(/Use ([0-9]{6}) to/)?.[1]).filter(Boolean)
+    if (codes.length) {
+      await fill({ 'Verification code': codes.at(-1) })
+      await click('Verify code')
+      return
+    }
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  assert.fail('No verification code appeared in the test mailbox.')
 }
 async function signIn(role, username, landing = 'Dashboard') {
   const shop = { 'lakshmi.admin': lakshmi, 'fresh.admin': fresh, 'orchard.admin': orchardStore }[username]
@@ -319,6 +336,9 @@ try {
   await heading('Whole Wheat Atta').waitFor()
   assert.match(page.url(), /\/product\/lakshmi-grains-1\?pack=lakshmi-grains-1-v0$/)
   await visit('/super-admin/stores', 'Super Admin sign in')
+  await page.getByRole('link', { name: 'Forgot password?' }).click()
+  await heading('Forgot password?').waitFor()
+  await page.getByLabel('Registered email address').waitFor()
   await visit('/shop-admin/inventory', 'Choose your store')
   await visit(lakshmi + '/checkout', 'Shopping cart')
   await page.getByRole('heading', { name: 'Your cart is empty', exact: true }).waitFor()
@@ -327,6 +347,27 @@ try {
   for (const [path, title] of [
     ['dashboard', 'Dashboard'], ['stores', 'Stores'], ['shop-admins', 'Shop administrators'], ['reports', 'Reports'], ['settings', 'Platform settings'],
   ]) await visit('/super-admin/' + path, title)
+  await fill({ 'Super Admin recovery email': 'platform-admin@example.test' })
+  await click('Save recovery email')
+  await page.getByText('Recovery email saved', { exact: true }).waitFor()
+  await visit('/super-admin/forgot-password', 'Forgot password?')
+  await fill({ 'Registered email address': 'platform-admin@example.test' })
+  await click('Send code')
+  await page.getByRole('button', { name: /Resend code in (1:00|0:59)/ }).waitFor()
+  await page.clock.setFixedTime(new Date(openTime.getTime() + 5_000))
+  await page.getByRole('button', { name: 'Resend code in 0:55', exact: true }).waitFor()
+  await click('Back to email')
+  await heading('Forgot password?').waitFor()
+  assert.equal(await page.getByLabel('Registered email address').inputValue(), 'platform-admin@example.test')
+  await click('Send code')
+  await verifyEmail('platform-admin@example.test')
+  await fill({ 'New password': password, 'Confirm new password': password })
+  await click('Reset password')
+  await heading('Password reset').waitFor()
+  await page.getByRole('link', { name: 'Back to sign in' }).click()
+  await fill({ Username: 'superadmin', Password: password })
+  await click('Sign in')
+  await heading('Dashboard').waitFor()
   const adminNavigation = page.getByRole('navigation', { name: 'Administration' })
   assert.deepEqual(await adminNavigation.getByRole('link').allTextContents(), ['Dashboard', 'Stores', 'Shop Admins', 'Reports', 'Store themes', 'Settings'])
   for (const path of ['customers', 'orders', 'orders/DB-1000']) {
@@ -354,6 +395,7 @@ try {
     'Store name': 'Orchard Grocery', 'Store slug': 'orchard-grocery', 'Owner name': 'Ria Demo',
     'Mobile number': '9000000900', 'Email address': 'orchard@example.test', 'WhatsApp number': '9000000901',
     'Store address': 'Demo Market, Hyderabad', 'Shop Admin username': 'orchard.admin',
+    'Shop Admin email': 'orchard-admin@example.test',
     'Shop Admin password': orchardPassword,
   })
   const switches = page.getByRole('group', { name: 'Shop Admin tab permissions' })
@@ -758,6 +800,9 @@ try {
   await visit(lakshmi + '/cart', 'Shopping cart')
   assert.equal(await page.locator('.cart-line').count(), 2)
   await page.locator('.cart-line').filter({ hasText: 'Whole Wheat Atta' }).getByRole('button', { name: 'Remove item', exact: true }).click()
+  const removedToast = page.locator('.toast[data-tone="destructive"]').filter({ hasText: 'Item removed from cart' })
+  await removedToast.waitFor()
+  assert.equal(await removedToast.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(133, 45, 43)')
   await page.locator('.cart-line').filter({ hasText: 'Whole Wheat Atta' }).waitFor({ state: 'hidden' })
   assert.match(await page.locator('.cart-line').innerText(), /5 Kg/)
   assert.equal(await page.locator('.stepper span').innerText(), '2')
@@ -786,7 +831,7 @@ try {
   await click('Account')
   await customerMenu.getByRole('link', { name: 'Forgot password?' }).click()
   await heading('Forgot password?').waitFor()
-  await page.getByRole('alert').filter({ hasText: 'Password reset by email is not available yet.' }).waitFor()
+  await page.getByLabel('Registered email address').waitFor()
   await page.getByRole('link', { name: 'My profile', exact: true }).click()
   await heading('My profile').waitFor()
   assert.equal(await page.locator('.store-footer').count(), 0)
@@ -805,14 +850,34 @@ try {
   await visit(lakshmi + '/login', 'Welcome back')
   await page.getByRole('link', { name: 'Forgot password?' }).click()
   await heading('Forgot password?').waitFor()
+  await fill({ 'Registered email address': 'jordan@example.test' })
+  await click('Send code')
+  await verifyEmail('jordan@example.test')
+  await heading('Set a new password').waitFor()
+  const recoveryViewport = page.viewportSize()
+  await page.setViewportSize({ width: 360, height: 800 })
+  const resetButton = page.getByRole('button', { name: 'Reset password', exact: true })
+  const backToLogin = page.getByRole('link', { name: 'Back to sign in', exact: true })
+  assert(await page.getByRole('button', { name: 'Back to email', exact: true }).isVisible())
+  const resetBounds = await resetButton.boundingBox()
+  const exitBounds = await backToLogin.boundingBox()
+  assert(resetBounds && exitBounds && exitBounds.y > resetBounds.y + resetBounds.height)
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  if (recoveryViewport) await page.setViewportSize(recoveryViewport)
+  await fill({ 'New password': 'fictional789', 'Confirm new password': 'fictional789' })
+  await click('Reset password')
+  await heading('Password reset').waitFor()
   await page.getByRole('link', { name: 'Back to sign in' }).click()
   await heading('Welcome back').waitFor()
   await fill({ 'Email or mobile number': '9000000902', Password: 'fictional123' })
   await click('Sign in')
   await page.getByRole('alert').filter({ hasText: 'password is incorrect' }).waitFor()
-  await fill({ Password: 'fictional456' })
+  await fill({ Password: 'fictional789' })
   await click('Sign in')
   await page.waitForURL('**' + lakshmi)
+  const signedInToast = page.locator('.toast[data-tone="success"]').filter({ hasText: 'Signed in' })
+  await signedInToast.waitFor()
+  assert.equal(await signedInToast.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(23, 97, 61)')
   await visit(lakshmi + '/addresses', 'Saved addresses')
   await page.getByText(/23B, Demo Avenue/).waitFor()
   await click('Account')
@@ -824,8 +889,8 @@ try {
   await page.getByRole('region', { name: 'Past orders' }).getByText('No orders yet').waitFor()
   await visit(lakshmi + '/my-orders/' + orderId, 'Order details')
   assert.equal(await page.locator('.customer-order-reference').innerText(), orderId)
-  await heading('Delivery address').waitFor()
-  await heading('Payment').waitFor()
+  await page.getByRole('heading', { name: 'Delivery address', exact: true }).waitFor()
+  await page.getByRole('heading', { name: 'Payment', exact: true }).waitFor()
   await visit(lakshmi + '/cart', 'Shopping cart')
   await page.getByRole('heading', { name: 'Your cart is empty' }).waitFor()
   await visit(lakshmi + '/my-orders/' + orderId, 'Order details')
@@ -872,6 +937,7 @@ try {
   await click('Cancel order')
   await click('Confirm cancellation', dialog)
   await page.getByText('Cancelled', { exact: true }).first().waitFor()
+  await page.locator('.toast[data-tone="destructive"]').filter({ hasText: 'Order cancelled' }).waitFor()
   await page.reload()
   await heading(orderId).waitFor()
   assert.equal(await page.getByRole('button', { name: 'Cancel order' }).count(), 0)

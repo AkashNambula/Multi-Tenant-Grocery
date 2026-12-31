@@ -3,7 +3,7 @@ import type { StoreThemeId } from '../constants/storeThemes'
 import { reviewSchema, type ReviewInput } from './reviews'
 import { makeId } from '../utils/format'
 import { store } from '../store'
-import { acceptCredentials, api, ApiError, forgetCredentials, type Scope } from './apiClient'
+import { acceptCredentials, api, ApiError, forgetCredentials, restoreCredentials, type Scope } from './apiClient'
 import { errorMessage, refreshWorkspace, storePath, workspaceUpdates } from './workspace'
 import { previewProductImport } from './productImport'
 
@@ -84,12 +84,35 @@ export async function signIn(scope: Scope, identifier: string, password: string,
   })
 }
 
-export async function register(tenantId: string, values: { name: string; mobile: string; email: string; password: string }) {
+export type Registration = { name: string; mobile: string; email: string; password: string }
+export async function register(tenantId: string, values: Registration) {
   return change(async () => {
     const scope = tenantScope(tenantId, 'customer')
     const result = await api<LoginResult>('/auth/' + scope.slug + '/register', { method: 'POST', body: values })
     acceptCredentials(scope, result)
     return result.session
+  })
+}
+
+export async function requestOtp(scope: Scope, email: string): Promise<{ error: string; retryAfter?: number }> {
+  try {
+    const result = await api<{ retryAfter: number }>('/auth/otp/request', { method: 'POST', body: { ...scope, email } })
+    return { error: '', retryAfter: result.retryAfter }
+  } catch (error) {
+    return { error: errorMessage(error), retryAfter: error instanceof ApiError ? error.retryAfter : undefined }
+  }
+}
+
+export function verifyOtp(scope: Scope, email: string, code: string) {
+  return change(() => api<{ token: string }>('/auth/otp/verify', {
+    method: 'POST', body: { ...scope, email, code },
+  }), false)
+}
+
+export function resetPassword(scope: Scope, email: string, token: string, password: string, confirm: string) {
+  return change(async () => {
+    await api('/auth/password/reset', { method: 'POST', body: { ...scope, email, token, password, confirm } })
+    await restoreCredentials(scope, true).catch(() => forgetCredentials(scope))
   })
 }
 
@@ -125,6 +148,9 @@ export const groceryApi = {
   },
   setStoreActive(tenantId: string, active: boolean) {
     return platformChange('/stores/' + tenantId + '/activation', 'PATCH', { active })
+  },
+  saveRecoveryEmail(email: string) {
+    return platformChange('/recovery-email', 'PATCH', { email })
   },
   importProducts(tenantId: string, csv: string) {
     const preview = previewProductImport(store.getState().db, tenantId, csv)

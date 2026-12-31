@@ -1,7 +1,7 @@
 import { configureStore, createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import type { Database, Session } from '../types/domain'
 
-export type NoticeTone = 'default' | 'cart-success' | 'error'
+export type NoticeTone = 'success' | 'destructive' | 'error' | 'info'
 type Notice = { message: string; tone: NoticeTone }
 export const emptyDatabase: Database = {
   tenants: [], categories: [], products: [], customers: [], orders: [], stock: [],
@@ -11,12 +11,12 @@ type Workspace = { key: string; ready: boolean; error: string; db: Database; ses
 
 const dataSlice = createSlice({
   name: 'grocery',
-  initialState: { key: '', ready: false, error: '', db: emptyDatabase, sessions: {}, notice: { message: '', tone: 'default' } } as Workspace & { notice: Notice },
+  initialState: { key: '', ready: false, error: '', db: emptyDatabase, sessions: {}, notice: { message: '', tone: 'info' } } as Workspace & { notice: Notice },
   reducers: {
     workspaceLoaded: (state, action: PayloadAction<Workspace>) => ({ ...state, ...action.payload }),
     notify: {
       reducer: (state, action: PayloadAction<Notice>) => { state.notice = action.payload },
-      prepare: (message: string, tone: NoticeTone = 'default') => ({ payload: { message, tone } }),
+      prepare: (message: string, tone: NoticeTone = 'success') => ({ payload: { message, tone } }),
     },
   },
 })

@@ -102,6 +102,7 @@ class User(Timestamped, Base):
     name = string()
     email = string(254, default="")
     mobile = string(30, default="")
+    email_verified = mapped_column(Boolean)
 
 
 class StoreUser(TenantRow, Timestamped, Base):
@@ -141,6 +142,27 @@ class RefreshToken(Created, Base):
     digest = mapped_column(String(64), primary_key=True)
     session_id = identifier(ForeignKey("auth_sessions.id"), nullable=False, index=True)
     used_at = mapped_column(Timestamp)
+
+
+class EmailChallenge(Base):
+    __tablename__ = "email_challenges"
+    key = mapped_column(String(64), primary_key=True)
+    nonce = mapped_column(String(64), nullable=False)
+    code_digest = mapped_column(String(64), nullable=False)
+    user_id = identifier(ForeignKey("users.id"))
+    requested_at = mapped_column(Timestamp, nullable=False)
+    expires_at = mapped_column(Timestamp, nullable=False, index=True)
+    attempts = mapped_column(Integer, nullable=False)
+    delivered = mapped_column(Boolean, nullable=False)
+    used = mapped_column(Boolean, nullable=False)
+    reset_digest = mapped_column(String(64))
+
+
+class EmailRateLimit(Base):
+    __tablename__ = "email_rate_limits"
+    key = mapped_column(String(64), primary_key=True)
+    expires_at = mapped_column(Timestamp, nullable=False, index=True)
+    count = mapped_column(Integer, nullable=False)
 
 
 class Category(Entity, Base):

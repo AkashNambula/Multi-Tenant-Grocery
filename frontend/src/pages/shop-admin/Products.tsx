@@ -56,7 +56,7 @@ export function AdminProducts() {
       { title: 'Status', cell: item => {
         if (item.archived) return <Badge tone="gray">{t("Archived")}</Badge>
         const label = item.active ? 'Enabled' : 'Disabled'
-        return <button className="link-btn" onClick={async () => { const error = await groceryApi.setProductActive(tenant.id, item.id, !item.active); toast(error || (item.active ? 'Product disabled' : 'Product enabled'), error ? 'error' : undefined) }}>{t(label)}</button>
+        return <button className="link-btn" onClick={async () => { const error = await groceryApi.setProductActive(tenant.id, item.id, !item.active); toast(error || (item.active ? 'Product disabled' : 'Product enabled'), error ? 'error' : item.active ? 'destructive' : 'success') }}>{t(label)}</button>
       } },
       { title: 'Actions', cell: item => !item.archived && <div className="row"><Link className="text-link" to={shopBase + '/products/' + item.id + '/edit'}>{t("Edit")}</Link>
           <button className="link-btn danger-text" onClick={() => { setProblem(''); setConfirm(item) }}>{t("Archive")}</button></div> },
@@ -70,7 +70,7 @@ export function AdminProducts() {
       <button className="btn secondary" onClick={() => setConfirm(undefined)}>{t("Cancel")}</button><button className="btn danger" onClick={async () => {
         const error = await groceryApi.archiveProduct(confirm)
         if (error) { setProblem(error); return }
-        toast('Product archived'); setConfirm(undefined)
+        toast('Product archived', 'destructive'); setConfirm(undefined)
       }}>{t("Archive product")}</button></div></Dialog>}
   </>
 }

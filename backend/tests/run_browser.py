@@ -59,6 +59,8 @@ def main():
         "APP_UPLOAD_DIR": str(runtime / "uploads"), "APP_ALLOWED_ORIGINS": frontend_url,
         "APP_COOKIE_SECURE": "false", "API_PROXY_TARGET": backend_url,
         "FRONTEND_URL": frontend_url, "API_UPSTREAM": backend_url,
+        "SMTP_USERNAME": "smtp-mock@example.test", "SMTP_APP_PASSWORD": "test app password",
+        "TEST_MAILBOX_FILE": str(runtime / "mailbox.jsonl"),
     }
     engine = None
     processes = []
@@ -75,7 +77,7 @@ def main():
         frontend = ROOT.parent / "frontend"
         with (runtime / "backend.log").open("w") as backend_log, (runtime / "frontend.log").open("w") as frontend_log:
             backend = subprocess.Popen(
-                [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(backend_port)],
+                [sys.executable, "tests/browser_api.py", str(backend_port)],
                 cwd=ROOT, env=environment, stdout=backend_log, stderr=subprocess.STDOUT,
             )
             processes.append(backend)

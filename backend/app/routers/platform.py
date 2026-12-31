@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Query, Request
 from sqlalchemy import func, or_, select
 
 from .. import models as m, schemas as s
@@ -12,11 +12,23 @@ router = APIRouter(prefix="/platform", tags=["Super Admin"])
 
 @router.get("/workspace")
 def workspace(request: Request, db: Db):
-    require(request, db, "super-admin")
+    actor = require(request, db, "super-admin")
     result = views.empty(db, private=True)
+    result["recoveryEmail"] = actor.user.email
     result["tenants"] = [views.store_view(db, store, scope="platform") for store in
                          db.scalars(select(m.Store).order_by(m.Store.created_at, m.Store.id))]
     return result
+
+
+@router.patch("/recovery-email", status_code=204)
+def recovery_email(request: Request, values: s.RecoveryEmail, db: Db):
+    actor = require(request, db, "super-admin")
+    db.refresh(actor.user, with_for_update=True)
+    if db.scalar(select(m.User.id).where(m.User.role == "super-admin", m.User.id != actor.id,
+                                        m.User.email == values.email).limit(1)):
+        fail("This recovery email is already assigned.", 409)
+    actor.user.email = values.email
+    audit(db, actor, "set_recovery_email", actor.id)
 
 
 @router.get("/stores")
@@ -36,11 +48,11 @@ def search_stores(request: Request, db: Db, q: str = Query("", max_length=200), 
 
 
 @router.put("/stores/{store_id}")
-def save_store(store_id: s.Id, request: Request, values: s.StoreWrite, db: Db):
+def save_store(store_id: s.Id, request: Request, values: s.StoreWrite, tasks: BackgroundTasks, db: Db):
     actor = require(request, db, "super-admin")
     if store_id != values.id:
         fail("Invalid store ID.")
-    store = stores.save_store(db, actor, values)
+    store = stores.save_store(db, actor, values, tasks=tasks)
     audit(db, actor, "save_store", store.id, store)
     return {"id": store.id, "slug": store.slug}
 

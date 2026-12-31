@@ -33,8 +33,10 @@ def customer(client, email="asha@example.test", slug="lakshmi"):
 
 
 def register(client, number):
-    response = client.post(ROOT + "/auth/lakshmi/register", json={"name": f"Test {number}",
-                           "email": f"test{number}@example.test", "mobile": f"81234567{number:02d}", "password": PASSWORD})
+    values = {"name": f"Test {number}", "email": f"test{number}@example.test",
+              "mobile": f"81234567{number:02d}", "password": PASSWORD}
+    path = ROOT + "/auth/lakshmi/register"
+    response = client.post(path, json=values)
     assert response.status_code == 201, response.text
     return {"Authorization": "Bearer " + response.json()["accessToken"]}
 
@@ -95,16 +97,19 @@ def test_schema_seed_and_auth(provisioned):
         assert add(client, {}).status_code == 401
 
 
-def test_dynamic_store_and_permissions(provisioned):
+def test_dynamic_store_and_permissions(provisioned, smtp):
     with TestClient(app) as client:
         headers = login(client, "super-admin", "superadmin")
         new = {"id": "pilot", "slug": "pilot-market", "name": "Pilot Market", "owner": "Test Owner",
-               "username": "pilot.admin", "password": "PilotSecret123", "adminModules": ["inventory"]}
+               "username": "pilot.admin", "password": "PilotSecret123", "adminModules": ["inventory"],
+               "adminEmail": "pilot-admin@example.test"}
         path = ROOT + "/platform/stores/pilot"
         assert client.put(path, json=new, headers=headers).status_code == 200
         assert client.put(path, json={**new, "slug": "changed"}, headers=headers).status_code == 400
         assert client.put(ROOT + "/platform/stores/duplicate", json={**new, "id": "duplicate"}, headers=headers).status_code == 409
         assert client.get(ROOT + "/stores/pilot-market").json()["tenants"][0]["name"] == "Pilot Market"
+        assert smtp.messages[-1]["Subject"] == "Your Shop Admin account has been created"
+        assert new["password"] not in smtp.messages[-1].get_content()
         staff = login(client, "shop-admin", "pilot.admin", "pilot-market", password=new["password"])
         assert client.get(ROOT + "/stores/pilot-market/admin/reports", headers=staff).status_code == 403
         denied = client.put(ROOT + "/stores/pilot-market/admin/categories/sample", headers=staff,
@@ -300,12 +305,14 @@ def test_development_loopback_origins(provisioned, monkeypatch):
             response = client.post(ROOT + "/auth/refresh?restore=true", headers={"Origin": origin},
                                    json={"role": "customer", "slug": "lakshmi"})
             assert response.status_code == 204, response.text
-        registration = client.post(ROOT + "/auth/lakshmi/register", headers={"Origin": "http://localhost:5174"}, json={
+        origin = {"Origin": "http://localhost:5174"}
+        registration_values = {
             "name": "Development origin test", "mobile": "8123456799", "email": "origin-port@example.test",
             "password": PASSWORD,
-        })
+        }
+        registration = client.post(ROOT + "/auth/lakshmi/register", headers=origin, json=registration_values)
         assert registration.status_code == 201, registration.text
-        assert registration.headers["access-control-allow-origin"] == "http://localhost:5174"
+        assert registration.headers["access-control-allow-origin"] == origin["Origin"]
         monkeypatch.setattr(settings, "app_env", "production")
         response = client.post(ROOT + "/auth/refresh?restore=true", headers={"Origin": "http://localhost:5174"},
                                json={"role": "customer", "slug": "lakshmi"})

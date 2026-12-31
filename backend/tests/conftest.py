@@ -14,6 +14,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app import database
 from app.config import ROOT, settings
 from app.seed import seed_demo
+from app.services import email
+from smtp_mailbox import Mailbox
+
+
+@pytest.fixture
+def smtp(monkeypatch):
+    mailbox = Mailbox()
+    monkeypatch.setattr(settings, "smtp_username", "smtp-mock@example.test")
+    monkeypatch.setattr(settings, "smtp_app_password", "test app password")
+    monkeypatch.setattr(email.smtplib, "SMTP_SSL", mailbox.connect)
+    return mailbox
 
 
 @pytest.fixture(scope="session")
@@ -22,7 +33,7 @@ def mysql_enabled():
 
 
 @pytest.fixture
-def provisioned(monkeypatch, tmp_path, mysql_enabled):
+def provisioned(monkeypatch, tmp_path, mysql_enabled, smtp):
     monkeypatch.setattr(settings, "app_env", "test")
     monkeypatch.setattr(settings, "app_upload_dir", tmp_path / "uploads")
     if mysql_enabled:

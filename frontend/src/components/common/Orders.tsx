@@ -63,7 +63,7 @@ function CancelOrderDialog({ order, close, customer = false }: { order: Order; c
         : groceryApi.updateOrder(order.tenantId, order.id, 'Cancelled'))
       if (error) { setProblem(error); setPending(false); return }
       close()
-      toast('Order cancelled')
+      toast('Order cancelled', 'destructive')
     }}>{t("Confirm cancellation")}</button>
   </Dialog>
 }

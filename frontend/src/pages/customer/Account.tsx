@@ -70,7 +70,8 @@ export function Profile() {
       const error = await groceryApi.saveCustomer(customer.tenantId, { ...customer, ...values })
       if (!error) toast('Profile updated')
       return error
-    }}/></section>
+    }}/>
+    </section>
     <section className="panel account-security"><LockKeyhole size={21} aria-hidden="true"/><h2>{t('Password')}</h2><div className="account-security-actions">
       <button className="btn secondary" onClick={() => setChangingPassword(true)}>{t("Change password")}</button>
       <Link className="text-link" to={base + '/forgot-password'}>{t('Forgot password?')}</Link>
@@ -113,7 +114,7 @@ export function Addresses() {
       <button className="btn danger" onClick={async () => {
         const error = await groceryApi.saveCustomer(customer.tenantId, { ...customer, addresses: customer.addresses.filter(item => item.id !== confirm.id) })
         if (error) { setProblem(error); return }
-        toast('Address removed'); setConfirm(undefined)
+        toast('Address removed', 'destructive'); setConfirm(undefined)
       }}>{t("Remove address")}</button></Dialog>}
   </AccountShell>
 }
@@ -164,7 +165,7 @@ export function CustomerOrder({ success = false }: { success?: boolean }) {
     {preview && <Dialog title={t("WhatsApp message preview")} close={() => setPreview(false)}><pre>{message}</pre>
       <div className="row"><button className="btn primary" onClick={async () => {
         try { await navigator.clipboard.writeText(message); toast('Message copied') }
-        catch { toast('Select the preview text to copy it.') }
+        catch { toast('Select the preview text to copy it.', 'info') }
       }}>{t("Copy message")}</button><button className="btn secondary" onClick={() => setPreview(false)}>{t("Done")}</button></div></Dialog>}
   </>
   if (success) return <><section className="success-banner"><CheckCircle2 size={34}/><h1>{t('Order placed')}</h1><p>{t('Order {id} · {store}', { id: order.id, store: name(tenant) })}</p>

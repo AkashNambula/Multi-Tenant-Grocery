@@ -61,7 +61,7 @@ export function DeliveryZones({ tenant }: { tenant: Tenant }) {
         const error = await update(deleting)
         if (error) { setProblem(error); return }
         setDeleting(undefined)
-        toast('Delivery zone deleted')
+        toast('Delivery zone deleted', 'destructive')
       }}>Delete zone</button>
     </Dialog>}
   </section>

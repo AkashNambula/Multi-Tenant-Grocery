@@ -24,6 +24,8 @@ export function WishlistButton({ product, className = '' }: { product: Product; 
   return <button type="button" className={'icon-btn wishlist-button ' + className} aria-label={label} aria-pressed={saved}
     title={saved ? t('Remove from wishlist') : t('Save to wishlist')} onClick={async () => {
       const error = await groceryApi.toggleWishlist(product.tenantId, product.id)
-      if (error) toast(error)
+      if (error) toast(error, 'error')
+      else if (saved) toast('Removed from wishlist', 'destructive')
+      else toast('Added to wishlist')
     }}><Heart size={20} aria-hidden="true" fill={saved ? 'currentColor' : 'none'}/></button>
 }

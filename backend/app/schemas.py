@@ -68,6 +68,31 @@ class Registration(Input):
     password: Password
 
 
+OtpCode = Annotated[str, StringConstraints(pattern=r"^[0-9]{6}$")]
+
+
+class OtpRequest(Scope):
+    email: Email
+    purpose: Literal["password-reset"] = "password-reset"
+
+
+class OtpVerify(OtpRequest):
+    code: OtpCode
+
+
+class PasswordReset(Scope):
+    email: Email
+    token: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{43}$")]
+    password: Password
+    confirm: Password
+
+    @model_validator(mode="after")
+    def matching_passwords(self):
+        if self.password != self.confirm:
+            raise ValueError("Passwords must match.")
+        return self
+
+
 class PasswordChange(Input):
     current: Secret
     next: Password
@@ -139,6 +164,7 @@ class StoreWrite(SettingsEdit):
     adminModules: list[Module] | None = None
     theme: Theme | None = None
     password: Password | None = None
+    adminEmail: OptionalEmail | None = None
 
 
 class ThemeEdit(Input):
@@ -153,6 +179,10 @@ class Activation(Input):
 class PlatformProfile(Input):
     name: Text
     email: OptionalEmail
+
+
+class RecoveryEmail(Input):
+    email: Email
 
 
 class CategoryWrite(Input):

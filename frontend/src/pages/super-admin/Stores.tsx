@@ -13,7 +13,7 @@ import { DeliveryZones } from '../shop-admin/DeliveryZones'
 import { businessHours, takingOrders } from '../../services/storeHours'
 import type { Tenant } from '../../types/domain'
 import { dateLabel, makeId } from '../../utils/format'
-import { amount, email, mobile, password, required } from '../../validations/forms'
+import { amount, customerEmail, email, mobile, password, required } from '../../validations/forms'
 import { hasShopAccess, shopModules, type ShopModule } from '../../constants/shopAccess'
 import { useTenantSite } from '../../context/TenantSite'
 import { joinRoute, storeUrls, tenantHref } from '../../services/tenantUrls'
@@ -114,7 +114,7 @@ export function Stores({ admins = false }: { admins?: boolean }) {
       <button className="btn primary" onClick={async () => {
         const error = await groceryApi.setStoreActive(confirm.id, !confirm.active)
         if (error) { setProblem(error); return }
-        toast(confirm.active ? 'Store deactivated' : 'Store activated'); setConfirm(undefined)
+        toast(confirm.active ? 'Store deactivated' : 'Store activated', confirm.active ? 'destructive' : 'success'); setConfirm(undefined)
       }}>Confirm</button></div>
     </Dialog>}</>
 }
@@ -124,6 +124,7 @@ const storeFields = [
   { name: 'mobile', label: 'Mobile number', type: 'tel' }, { name: 'email', label: 'Email address', type: 'email' },
   { name: 'whatsapp', label: 'WhatsApp number', type: 'tel' }, { name: 'address', label: 'Store address', type: 'textarea', wide: true },
   { name: 'username', label: 'Shop Admin username' },
+  { name: 'adminEmail', label: 'Shop Admin email', type: 'email', hint: 'Use the address where the Shop Admin can receive password reset codes.' },
   { name: 'active', label: 'Store is active', type: 'checkbox' },
   { name: 'adminEnabled', label: 'Allow Shop Admin access', type: 'checkbox' },
 ] as const
@@ -156,7 +157,10 @@ function StoreForm({ tenant }: { tenant?: Tenant }) {
     tenant ? shopModules.filter(module => hasShopAccess(tenant, module.key)).map(module => module.key) : [])
   const { name, owner, mobile, email, whatsapp, address, username, active, adminEnabled = true } = tenant ?? initialTenant
   const slugProblem = validateStoreSlug(slug, tenants, tenant?.id)
-  const editorSchema = schema.extend({ adminPassword: tenant ? z.union([z.literal(''), password]) : password })
+  const editorSchema = schema.extend({
+    adminPassword: tenant ? z.union([z.literal(''), password]) : password,
+    adminEmail: tenant && !tenant.adminEmail ? z.union([z.literal(''), customerEmail]) : customerEmail,
+  })
     .superRefine((values, context) => {
       const message = validateStoreSlug(values.slug, tenants, tenant?.id)
       if (message) context.addIssue({ code: 'custom', path: ['slug'], message })
@@ -168,7 +172,8 @@ function StoreForm({ tenant }: { tenant?: Tenant }) {
   return <><PageHead title={tenant ? 'Edit store' : 'Create store'} detail="Configure store identity and assign Shop Admin access.">
     <Link className="btn secondary" to={joinRoute(site.superBase, tenant ? 'stores/' + tenant.id : 'stores')}>Cancel</Link>
   </PageHead><section className="panel editor-panel">
-    <DataForm schema={editorSchema} initial={{ name, slug, owner, mobile, email, whatsapp, address, username, active, adminEnabled, adminPassword: '' }} fields={fields}
+    <DataForm schema={editorSchema} initial={{ name, slug, owner, mobile, email, whatsapp, address, username, active, adminEnabled,
+      adminPassword: '', adminEmail: tenant?.adminEmail ?? '' }} fields={fields}
       onFieldChange={(field, value, setValue) => {
         if (field === 'slug') { setManualSlug(true); setSlug(value) }
         if (field === 'name' && !manualSlug) {
@@ -289,7 +294,15 @@ export function Settings({ platform = false }: { platform?: boolean }) {
       if (!error) toast('Settings saved')
       return error
     }}/> : <ShopSettings key={tenant.id} tenant={tenant}/>}
-  </section>{!platform && <DeliveryZones key={tenant.id} tenant={tenant}/>}</>
+  </section>{platform ? <section className="panel editor-panel">
+    <DataForm schema={z.object({ email: customerEmail })} initial={{ email: db.recoveryEmail ?? '' }}
+      fields={[{ name: 'email', label: 'Super Admin recovery email', type: 'email' }]} label="Save recovery email"
+      submit={async ({ email }) => {
+        const error = await groceryApi.saveRecoveryEmail(email)
+        if (!error) toast('Recovery email saved')
+        return error
+      }}/>
+  </section> : <DeliveryZones key={tenant.id} tenant={tenant}/>}</>
 }
 function ShopSettings({ tenant }: { tenant: Tenant }) {
   const canEditBanner = hasShopAccess(tenant, 'banners')

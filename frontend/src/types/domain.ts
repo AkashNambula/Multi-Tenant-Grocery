@@ -31,7 +31,7 @@ export type Tenant = {
   id: string; slug: string; name: string; owner: string; mobile: string; email: string; whatsapp: string
   address: string; logo: string; username: string; active: boolean; available: boolean
   delivery: number; minimum: number; freeAbove: number; hours: string
-  banner?: string; deliveryAreas?: string[]; deliveryRules?: DeliveryRule[]; availability?: Availability; adminEnabled?: boolean
+  banner?: string; deliveryAreas?: string[]; deliveryRules?: DeliveryRule[]; availability?: Availability; adminEnabled?: boolean; adminEmail?: string
   nameTe?: string
   adminModules?: ShopModule[]
   theme?: StoreThemeId; previousTheme?: StoreThemeId
@@ -72,6 +72,7 @@ export type Database = {
   tenants: Tenant[]; categories: Category[]; products: Product[]; customers: Customer[]; orders: Order[]
   stock: StockEvent[]; carts: Record<string, CartItem[]>
   superSettings: { name: string; email: string }
+  recoveryEmail?: string
   coupons?: Coupon[]
   reviews?: ProductReview[]
   wishlists?: Record<string, string[]>

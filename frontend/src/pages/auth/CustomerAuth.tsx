@@ -42,7 +42,7 @@ export function CustomerAuth() {
         navigate(returnedPath, { replace: true, state: returnState })
         return
       }
-      toast('Signed in and item added to cart', 'cart-success')
+      toast('Signed in and item added to cart')
     } else toast('Signed in')
     const destination = !checkoutDraft && pending && pending.destination !== 'shop' ? base + '/' + pending.destination : returnedPath
     navigate(destination, { replace: true, state: returnState })
@@ -77,7 +77,7 @@ export function CustomerAuth() {
       <div className="customer-auth-photo"><img src={import.meta.env.BASE_URL + 'customer-registration.webp'} alt="" width={900} height={1125}/></div>
       <div className="auth-panel customer-auth-panel">
         <Link className="wordmark customer-auth-brand" to={joinRoute(base)}><StoreBrand tenant={tenant}/></Link>
-        <h1 id="customer-auth-title">{registering ? t("Create an account") : t("Welcome back")}</h1>
+        <h1 id="customer-auth-title">{registering ? t('Create an account') : t('Welcome back')}</h1>
         <p className={checkoutDraft ? 'customer-auth-checkout' : 'muted'}>{checkoutDraft ? t('Create an account or sign in to finish placing your order.')
           : pending ? t('Sign in or create an account to add your selected item.')
             : t(registering ? 'You can use your mobile number to sign in next time.' : 'Sign in with your email or mobile number.')}</p>
@@ -88,7 +88,7 @@ export function CustomerAuth() {
           { name: 'email', label: 'Email address', type: 'email', wide: true, autoComplete: 'email', required: true },
           { name: 'password', label: 'Password', type: 'password', autoComplete: 'new-password', hint: 'Use at least 8 characters.' },
           { name: 'confirm', label: 'Confirm password', type: 'password', autoComplete: 'new-password' },
-        ]} label={t("Create account")} submit={values => finish(() => register(tenant.id, { name: values.name, mobile: values.mobile, email: values.email, password: values.password }))}/>
+        ]} label={t("Create account")} submit={({ confirm: _confirm, ...values }) => finish(() => register(tenant.id, values))}/>
         : <DataForm key="login" schema={loginSchema} initial={{ identifier: '', password: '', remember: false }} fields={[
           { name: 'identifier', label: 'Email or mobile number', wide: true, autoComplete: 'username' },
           { name: 'password', label: 'Password', type: 'password', wide: true, autoComplete: 'current-password' },

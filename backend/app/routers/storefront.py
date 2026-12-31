@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Query, Request, Response
 from sqlalchemy import func, or_, select
 
 from .. import models as m, schemas as s
@@ -95,9 +95,9 @@ def quote(slug: str, request: Request, values: s.CheckoutQuote, db: Db):
 
 
 @router.post("/stores/{slug}/checkout", status_code=201)
-def checkout(slug: str, request: Request, values: s.Checkout, db: Db):
+def checkout(slug: str, request: Request, values: s.Checkout, tasks: BackgroundTasks, db: Db):
     store, actor = authorized_customer(request, db, slug)
-    order_id = orders.place_order(db, store, actor, values)
+    order_id = orders.place_order(db, store, actor, values, tasks)
     audit(db, actor, "checkout", order_id, store)
     db.flush()
     return {"id": order_id, "order": views.order_views(db, store, customer_id=actor.id, only=[order_id])[0]}
@@ -117,9 +117,9 @@ def my_order(slug: str, order_id: s.Id, request: Request, db: Db):
 
 
 @router.post("/stores/{slug}/orders/{order_id}/cancel", status_code=204)
-def cancel(slug: str, order_id: s.Id, request: Request, db: Db):
+def cancel(slug: str, order_id: s.Id, request: Request, tasks: BackgroundTasks, db: Db):
     store, actor = authorized_customer(request, db, slug)
-    orders.transition(db, store, actor, order_id, "Cancelled", customer=True)
+    orders.transition(db, store, actor, order_id, "Cancelled", tasks, customer=True)
     audit(db, actor, "customer_cancel", order_id, store)
 
 

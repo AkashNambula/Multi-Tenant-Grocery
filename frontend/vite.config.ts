@@ -4,6 +4,6 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '')
-  const proxy = { '/api': { target: env.API_PROXY_TARGET || 'http://127.0.0.1:8000', changeOrigin: true } }
+  const proxy = { '/api': { target: env.API_PROXY_TARGET || 'http://127.0.0.1:8001', changeOrigin: true } }
   return { plugins: [react(), tailwindcss()], cacheDir: '.vite', server: { proxy }, preview: { proxy } }
 })

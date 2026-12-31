@@ -72,7 +72,11 @@ export function AdminLogin({ tenant }: { tenant?: Tenant }) {
               if (result.error) return result.error
               toast('Signed in')
               navigate(home, { replace: true })
-            }}/>
+            }}>
+              <div className="wide row customer-auth-help">
+                <Link className="text-link" to={joinRoute(tenant ? site.shopBase : site.superBase, 'forgot-password')}>{t('Forgot password?')}</Link>
+              </div>
+            </DataForm>
           </div>
         </div>
       </section>

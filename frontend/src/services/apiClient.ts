@@ -8,7 +8,7 @@ type Credentials = { accessToken: string; session: Session; slug?: string }
 type ApiOptions = { method?: string; body?: unknown; scope?: Scope }
 
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string) { super(message) }
+  constructor(readonly status: number, message: string, readonly retryAfter?: number) { super(message) }
 }
 
 const credentials = new Map<string, Credentials>()
@@ -30,7 +30,8 @@ async function send<T>(path: string, method: string, body?: unknown, token?: str
       const payload = await response.json().catch(() => ({}))
       const detail = payload.detail
       const message = typeof detail === 'string' ? detail : detail?.[0]?.msg
-      throw new ApiError(response.status, message || 'The API could not complete this request.')
+      const retryAfter = typeof payload.retryAfter === 'number' ? payload.retryAfter : undefined
+      throw new ApiError(response.status, message || 'The API could not complete this request.', retryAfter)
     }
     return response.status === 204 ? undefined as T : await response.json() as T
   } catch (error) {

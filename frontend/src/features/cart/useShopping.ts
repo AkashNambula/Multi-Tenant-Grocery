@@ -42,7 +42,7 @@ export function useShopping() {
         const message = weight === undefined ? t(count === quantity ? '{count} added to your bag' : '{count} in your bag', { count })
           : t('{weight} in your bag', { weight: t(weightLabel(weight)) })
         const itemLabel = item ? name(item.product) + (weight === undefined ? ' (' + t(packLabel(item.variant)) + ')' : '') : ''
-        toast(itemLabel ? message + ' · ' + itemLabel : message, 'cart-success')
+        toast(itemLabel ? message + ' · ' + itemLabel : message)
       }
     },
   }

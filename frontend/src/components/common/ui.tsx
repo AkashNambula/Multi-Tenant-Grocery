@@ -3,7 +3,6 @@ import { useSelector } from 'react-redux'
 import { CircleAlert, CircleCheck, Info, PackageOpen, X } from 'lucide-react'
 import { notify, store, type RootState } from '../../store'
 import { useTranslation } from './Language'
-import { useTenantSite } from '../../context/TenantSite'
 
 export function PageHead({ title, detail, children }: { title: string; detail?: string; children?: ReactNode }) {
   const t = useTranslation()
@@ -32,7 +31,6 @@ export function Dialog({ title, children, close }: { title: string; children: Re
 }
 export function Toast() {
   const notice = useSelector((state: RootState) => state.notice)
-  const customer = useTenantSite().application === 'storefront'
   const t = useTranslation()
   useEffect(() => {
     if (!notice.message) return
@@ -40,8 +38,8 @@ export function Toast() {
     return () => window.clearTimeout(timer)
   }, [notice])
   if (!notice.message) return null
-  const Icon = notice.tone === 'error' ? CircleAlert : customer && notice.tone === 'default' ? Info : CircleCheck
-  return <div role="status" className={'toast' + (customer ? ' toast-customer' : '')} data-tone={notice.tone}>
+  const Icon = notice.tone === 'success' ? CircleCheck : notice.tone === 'info' ? Info : CircleAlert
+  return <div role="status" className="toast" data-tone={notice.tone}>
     <Icon size={19} aria-hidden="true"/>{t(notice.message)}<button className="icon-btn" aria-label={t('Dismiss notification')} onClick={() => store.dispatch(notify(''))}><X size={15}/></button>
   </div>
 }

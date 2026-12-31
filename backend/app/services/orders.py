@@ -7,6 +7,7 @@ from sqlalchemy import select
 from .. import models as m, schemas as s
 from ..auth import digest
 from ..repositories import fail, keyed, location_key, rounded, shop_member, tenant_rows, uid
+from . import email
 from .catalog import find_pack, kilo, pack_label, stock_event
 from .stores import taking_orders
 
@@ -191,7 +192,7 @@ def quote(db, store, customer_id, location, code=None, *, checkout=False):
     return totals, resolved
 
 
-def place_order(db, store, actor, details):
+def place_order(db, store, actor, details, tasks):
     customer_id = actor.id
     signature = digest(json.dumps(details.model_dump(mode="json", exclude={"requestId"}), sort_keys=True))
     previous = db.scalar(select(m.Order).where(m.Order.tenant_id == store.id, m.Order.customer_id == customer_id,
@@ -237,10 +238,11 @@ def place_order(db, store, actor, details):
             fail("You have reached the saved address limit.")
         db.add(m.CustomerAddress(tenant_id=store.id, customer_id=customer_id, id=details.address.id,
                                  details=details.address.model_dump(exclude={"id"})))
+    email.notify_order(tasks, db, store, order, created=True)
     return order.id
 
 
-def transition(db, store, actor, order_id, status, *, customer=False):
+def transition(db, store, actor, order_id, status, tasks, *, customer=False):
     order = get_order(db, store, order_id, actor.id if customer else None)
     if order.status == status:
         return
@@ -260,3 +262,4 @@ def transition(db, store, actor, order_id, status, *, customer=False):
         payment.status = "Paid"
     order.status = status
     db.add(m.OrderStatusHistory(id=uid(), tenant_id=store.id, order_id=order.id, actor_id=actor.id, status=status))
+    email.notify_order(tasks, db, store, order)

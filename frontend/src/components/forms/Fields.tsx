@@ -9,13 +9,13 @@ import { saveImage, type UploadTarget } from '../../services/images'
 
 export type FieldSpec = {
   name: string; label: string; type?: 'number' | 'email' | 'password' | 'tel' | 'textarea' | 'select' | 'checkbox'
-  options?: { value: string; label: string }[]; wide?: boolean; placeholder?: string; autoComplete?: string; disabled?: boolean; hint?: string; required?: boolean
+  options?: { value: string; label: string }[]; wide?: boolean; placeholder?: string; autoComplete?: string; inputMode?: 'numeric'; disabled?: boolean; hint?: string; required?: boolean
 }
 export const options = (values: readonly string[]) => values.map(value => ({ value, label: value }))
 
 export function Field<T extends FieldValues>({ spec, register, error, onChange }: { spec: FieldSpec; register: UseFormRegister<T>; error?: string; onChange?: (value: string) => void }) {
   const t = useTranslation()
-  const { name, label, type, wide, placeholder, autoComplete, disabled, hint, required } = spec
+  const { name, label, type, wide, placeholder, autoComplete, inputMode, disabled, hint, required } = spec
   const id = useId()
   const [visible, setVisible] = useState(false)
   const binding = register(name as Path<T>, { valueAsNumber: type === 'number', onChange: event => onChange?.(event.target.value) })
@@ -36,7 +36,7 @@ export function Field<T extends FieldValues>({ spec, register, error, onChange }
   return <label className={'field ' + (wide ? 'wide ' : '') + (type === 'checkbox' ? 'check-field' : '')} htmlFor={id}>
     {type !== 'checkbox' && <span id={id + '-label'}>{t(label)}</span>}
     {type === 'textarea' ? <textarea {...common} rows={3}/> : type === 'select' ? <select {...common}>{spec.options?.map(option => <option key={option.value} value={option.value}>{t(option.label)}</option>)}</select> :
-      <input {...common} type={type ?? 'text'} step={type === 'number' ? 'any' : undefined}/>}
+      <input {...common} type={type ?? 'text'} inputMode={inputMode} step={type === 'number' ? 'any' : undefined}/>}
     {type === 'checkbox' && <span id={id + '-label'}>{t(label)}</span>}
     {hint && !error && <small className="muted" id={id + '-hint'}>{t(hint)}</small>}
     {error && <small className="field-error" id={id + '-error'}>{t(error)}</small>}

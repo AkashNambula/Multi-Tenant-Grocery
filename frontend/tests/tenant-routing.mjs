@@ -84,7 +84,7 @@ assert(existsSync(resolve(dist, 'index.html')), 'Run npm run build before testin
 const browser = await chromium.launch({ executablePath: chrome })
 try {
   const context = await browser.newContext()
-  const apiUpstream = process.env.API_UPSTREAM ?? 'http://127.0.0.1:8000'
+  const apiUpstream = process.env.API_UPSTREAM ?? 'http://127.0.0.1:8001'
   // Serve the build at simulated hostnames and forward API requests to the local service.
   await context.route('**/*', async route => {
     const { hostname, pathname, search } = new URL(route.request().url())
