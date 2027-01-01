@@ -53,12 +53,12 @@ export function ProductCard({ product, variant: shownVariant, packs = availableV
     {packs.length === 1 && <p className="muted product-pack">{t(packLabel(variant))}</p>}
     <p className={'product-stock badge-' + stockStatusTone(status)}>{t(status)}</p>
     <div className="between product-bottom"><PackPrice variant={variant}/>
-      <div className={inBag ? 'stepper card-quantity' : undefined}>
+      <div className={'product-add-control' + (inBag ? ' stepper card-quantity' : '')}>
         {inBag && <span><strong>{quantityInBag}</strong><span className="sr-only"> {t('in your bag')}</span></span>}
         <button type="button" className={inBag ? undefined : 'btn add-btn'}
           aria-label={t(inBag ? 'Add one more {name} to cart' : 'Add {name} to cart', { name: productName })}
           disabled={remaining < addQuantity || !takingOrders} onClick={() => add(product.id, variant.id, addQuantity)}>
-          <Plus size={16} aria-hidden="true"/>{!inBag && t('Add')}
+          <Plus size={16} aria-hidden="true"/>{!inBag && <span className="desktop-add-label">{t('Add')}</span>}
         </button>
       </div>
     </div></div>

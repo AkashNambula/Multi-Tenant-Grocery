@@ -18,7 +18,7 @@ export function Coupons() {
   const coupon = editing === 'new' ? undefined : editing
   return <>
     <PageHead title="Coupons"><button type="button" className="btn primary" onClick={() => setEditing('new')}>{t('Create coupon')}</button></PageHead>
-    <section className="panel"><Table rows={coupons} getKey={item => item.id} empty="No coupons yet" columns={[
+    <section className="panel"><Table mobileCards rows={coupons} getKey={item => item.id} empty="No coupons yet" columns={[
       { title: 'Coupon name', cell: item => item.name },
       { title: 'Coupon code', cell: item => <strong>{item.code}</strong> },
       { title: 'Discount', cell: item => item.kind === 'percentage' ? item.value + '%' : money(item.value) },

@@ -22,10 +22,12 @@ import { joinRoute, storeUrls, tenantHref } from '../../services/tenantUrls'
 import { suggestStoreSlug, validateStoreSlug } from '../../services/tenantResolver'
 import { StoreThemePicker, ThemeActions } from '../../components/forms/StoreThemePicker'
 import { defaultStoreTheme, storeThemeId, storeThemes, type StoreThemeId } from '../../constants/storeThemes'
+import { MobileDashboard, useMobileLayout } from '../../components/common/MobileApp'
 
 export function PlatformOverview() {
   const { superBase } = useTenantSite()
   const { tenants } = useDb()
+  const mobile = useMobileLayout()
   const active = tenants.filter(tenant => tenant.active).length
   const stats = [
     { label: 'Total stores', value: tenants.length, Icon: Store },
@@ -33,6 +35,12 @@ export function PlatformOverview() {
     { label: 'Inactive stores', value: tenants.length - active, Icon: CirclePause },
     { label: 'Shop Admins with sign-in access', value: tenants.filter(tenant => tenant.active && tenant.adminEnabled !== false).length, Icon: Users },
   ]
+  if (mobile) return <MobileDashboard subtitle="Store network" stats={stats}
+    actions={<><Link className="btn primary" to={joinRoute(superBase, 'stores/create')}>Create store</Link>
+      <Link className="btn secondary" to={joinRoute(superBase, 'store-requests')}>Review requests</Link></>}
+    listTitle="Recent stores" empty="No stores yet" rows={tenants.slice(-4).reverse().map(tenant => ({
+      id: tenant.id, title: tenant.name, detail: tenant.active ? 'Active' : 'Inactive', to: joinRoute(superBase, 'stores/' + tenant.id),
+    }))}/>
   return <><PageHead title="Dashboard" detail="Store network and Shop Admin access."/><section className="workspace-banner"><div><p>Platform operations</p><h2>Store network</h2></div><Link className="btn secondary" to={joinRoute(superBase, 'stores/create')}>Create store</Link></section>
     <div className="stats-grid workspace-stats">{stats.map(({ label, value, Icon }) =>
       <article className="stat" key={label}><div className="stat-icon"><Icon size={19}/></div><span>{label}</span><strong>{value}</strong></article>,
@@ -131,7 +139,7 @@ export function Stores({ admins = false }: { admins?: boolean }) {
   </PageHead><div className="panel">
     <div className="toolbar"><input aria-label="Search stores" placeholder={admins ? 'Search administrators…' : 'Search stores…'} value={search} onChange={event => { setSearch(event.target.value); setPage(1) }}/>
       <select aria-label={admins ? 'Access status' : 'Store status'} value={filter} onChange={event => { setFilter(event.target.value); setPage(1) }}>{options(['All statuses', 'Active', 'Inactive']).map(item => <option key={item.value}>{item.label}</option>)}</select></div>
-    <Table rows={rows.slice((current - 1) * 12, current * 12)} getKey={item => item.id} columns={[
+    <Table mobileCards rows={rows.slice((current - 1) * 12, current * 12)} getKey={item => item.id} columns={[
       { title: 'Store', cell: item => <><Link className="text-link" to={joinRoute(site.superBase, 'stores/' + item.id)}>{item.name}</Link>
         <small className="store-table-meta">{item.slug} · {item.id}</small></> },
       { title: admins ? 'Username' : 'Owner', cell: item => admins ? item.username : item.owner },

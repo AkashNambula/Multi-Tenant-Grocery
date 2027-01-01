@@ -1,7 +1,7 @@
 import { useCatalogText, useTranslation } from '../../components/common/Language'
 import { useId, useRef, useState } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Bean, Check, ChevronDown, Coffee, Cookie, Droplet, Milk, Package, Search, ShoppingBasket, SlidersHorizontal, SprayCan, Wheat } from 'lucide-react'
+import { ArrowLeft, Bean, Check, ChevronDown, Coffee, Cookie, Droplet, Milk, Minus, Package, Plus, Search, ShoppingBasket, SlidersHorizontal, SprayCan, Wheat } from 'lucide-react'
 import { BackButton } from '../../components/common/BackButton'
 import { Badge, Empty, PageHead, Pager } from '../../components/common/ui'
 import { StoredImage } from '../../components/common/StoredImage'
@@ -16,6 +16,7 @@ import { availableVariants, customerStock, customWeightFloor, packLabel, packSto
 import { money } from '../../utils/format'
 import { customerReturnPath, joinRoute } from '../../services/tenantUrls'
 import type { Category, Product } from '../../types/domain'
+import { MobilePromotion, useMobileLayout } from '../../components/common/MobileApp'
 
 const categoryIcons = [Wheat, Droplet, Milk, Cookie, Bean, Coffee, Package, SprayCan]
 const tones = ['cement', 'cream', 'oat', 'peach']
@@ -52,11 +53,34 @@ function Shelf({ title, href, products }: { title: string; href: string; product
 export function Home() {
   const t = useTranslation()
   const { tenant, categories, products, bestSelling, recentlyAdded, base } = useCatalog()
+  const mobile = useMobileLayout()
+  const featured = products.filter(item => item.featured)
   const offers = products.filter(item => availableVariants(item).some(variant => percentage(variant) > 0))
+  if (mobile) {
+    const popular = [...new Map([...bestSelling, ...featured, ...products].map(product => [product.id, product])).values()].slice(0, 6)
+    const artwork = tenant.banner || (popular[0] && productImages(popular[0])[0]) || categories.find(category => category.image)?.image
+    return <div className="mobile-store-home">
+      <h1 className="sr-only">{t('Fresh groceries')}</h1>
+      <MobilePromotion to={base + '/products'} title={t('Fresh groceries')} detail={t('Shop groceries')}
+        art={<StoredImage reference={artwork ?? ''} alt="" fallback={<ShoppingBasket size={40}/>}/>}/>
+      {categories.length > 0 && <section className="shelf mobile-category-shelf">
+        <div className="between"><h2>{t('Categories')}</h2><Link className="text-link" to={base + '/categories'}>{t('View all')}</Link></div>
+        <CategoryCards categories={categories} base={base}/>
+      </section>}
+      <Shelf title={t(bestSelling.length ? 'Popular products' : featured.length ? 'Featured products' : 'All groceries')}
+        href={base + '/products' + (bestSelling.length ? '?collection=best' : '')} products={popular}/>
+      {!products.length && <Empty title={t('This store is getting stocked')} detail={t('Check back for new grocery products.')}/>}
+      {products.length > 0 && <div className="mobile-category-links">
+        {!!offers.length && <Link className="btn secondary" to={base + '/offers'}>{t('Offers')}</Link>}
+        {!!featured.length && <Link className="btn secondary" to={base + '/products?featured=1'}>{t('Featured products')}</Link>}
+        <Link className="btn secondary" to={base + '/products?collection=recent'}>{t('Recently added')}</Link>
+      </div>}
+    </div>
+  }
   return <><StoreHero key={tenant.id} tenant={tenant} base={base} offers={offers} bestSelling={bestSelling}/>
     <section className="shelf"><div className="between"><h2>{t("Shop by category")}</h2><Link className="text-link" to={base + '/categories'}>{t("All categories")}</Link></div>
     {categories.length ? <CategoryCards categories={categories} base={base}/> : <Empty title={t("No categories yet")}/>}</section>
-    <Shelf title={t("Featured products")} href={base + '/products?featured=1'} products={products.filter(item => item.featured).slice(0, 5)}/>
+    <Shelf title={t("Featured products")} href={base + '/products?featured=1'} products={featured.slice(0, 5)}/>
     <Shelf title={t("Best-selling products")} href={base + '/products?collection=best'} products={bestSelling.slice(0, 5)}/>
     <Shelf title={t("Daily essentials")} href={base + '/products'} products={products.filter(item => !item.featured).slice(0, 5)}/>
     <Shelf title={t("Special offers")} href={base + '/offers'} products={[...offers].sort((a, b) => percentage(b.variants[0]) - percentage(a.variants[0])).slice(0, 5)}/>
@@ -68,7 +92,12 @@ export function Home() {
 export function CategoryListing() {
   const t = useTranslation()
   const { categories, base } = useCatalog()
-  return <><PageHead title={t("Shop by category")}/><CategoryCards categories={categories} base={base} showAll/>
+  return <><PageHead title={t("Shop by category")}/>
+    <div className="mobile-category-links">
+      <Link className="btn secondary" to={base + '/products'}>{t('All groceries')}</Link>
+      <Link className="btn secondary" to={base + '/offers'}>{t('Offers')}</Link>
+    </div>
+    <CategoryCards categories={categories} base={base} showAll/>
     {!categories.length && <Empty title={t("No categories yet")}/>}</>
 }
 
@@ -112,7 +141,8 @@ function ProductListing({ categoryId, offers }: { categoryId?: string; offers: b
   const { name, description, subcategory } = useCatalogText()
   const { products, categories, bestSelling, recentlyAdded, base } = useCatalog()
   const [params, setParams] = useSearchParams()
-  const [filtersOpen, setFiltersOpen] = useState(!categoryId)
+  const mobile = useMobileLayout()
+  const [filtersOpen, setFiltersOpen] = useState(!categoryId && !mobile)
   const filtersId = useId()
   const brand = params.get('brand') ?? ''
   const stock = params.get('stock') ?? ''
@@ -282,8 +312,14 @@ function ProductPanel({ product, related, pack }: { product: Product; related: P
         <div className="row" aria-live="polite">{valid ? <><span>{t("Price for this weight")}</span><PackPrice variant={shownPrice}/></> : grams && available && t('Enter a whole weight from {min} to {max} g.', { min: minimum, max: maxWeight })}</div>
       </> : available && !twoKilos && <p className="muted">{t('{count} available', { count: Math.floor(customerStock(variant)) })}</p>}
       <p><Badge tone={stockStatusTone(status)}>{t(status)}</Badge></p>
-      {available && !twoKilos && weight === undefined && <label className="field quantity-field"><span>{t("Quantity")}</span><input type="number" min={product.min} max={max} value={quantity} onChange={event => setQuantity(event.target.valueAsNumber || product.min)}/></label>}
-      <div className="row"><button className="btn secondary" disabled={!takingOrders || !valid} onClick={() => buy('shop')}>{t("Add to cart")}</button>
+      {available && !twoKilos && weight === undefined && <div className="detail-quantity">
+        <button type="button" className="btn secondary detail-quantity-button" aria-label={t('Decrease quantity')} disabled={quantity <= product.min}
+          onClick={() => setQuantity(Math.min(max, Math.max(product.min, Math.ceil(quantity) - 1)))}><Minus size={17} aria-hidden="true"/></button>
+        <label className="field quantity-field"><span>{t("Quantity")}</span><input type="number" inputMode="numeric" min={product.min} max={max} value={quantity} onChange={event => setQuantity(event.target.valueAsNumber || product.min)}/></label>
+        <button type="button" className="btn secondary detail-quantity-button" aria-label={t('Increase quantity')} disabled={quantity >= max}
+          onClick={() => setQuantity(Math.max(product.min, Math.min(max, Math.floor(quantity) + 1)))}><Plus size={17} aria-hidden="true"/></button>
+      </div>}
+      <div className="row detail-actions"><button className="btn secondary" disabled={!takingOrders || !valid} onClick={() => buy('shop')}>{t("Add to cart")}</button>
       <button className="btn primary" disabled={!takingOrders || !valid} onClick={() => buy('checkout')}>{t("Buy now")}</button></div>
       {cartLine && <p className="muted" role="status">{cartLine.weightGrams === undefined
         ? t('{count} in your bag', { count: cartLine.quantity })

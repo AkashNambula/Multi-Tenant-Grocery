@@ -144,7 +144,7 @@ dialog:has(.product-import) { max-width: min(880px, calc(100% - 26px)); }
 .toolbar input:first-child { width: min(100%, 320px) !important; }
 .table-wrap { overflow-x: auto; }
 .mobile-cell-label { display: none; }
-@media (max-width: 760px) {
+@media (max-width: 799.98px) {
   .table-mobile-cards { overflow: visible; }
   .table-mobile-cards table, .table-mobile-cards tbody { display: block; }
   .table-mobile-cards thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -186,7 +186,7 @@ tbody tr:hover { background: #fafcf9; }
 .admin-top > a { margin-left: auto; }
 .admin-main { padding: clamp(15px, 3vw, 34px); }
 .mobile-toggle, .mobile-overlay { display: none; }
-@media (min-width: 761px) {
+@media (min-width: 800px) {
   .admin-collapsed { grid-template-columns: 68px minmax(0, 1fr); }
   .admin-collapsed .sidebar { padding-inline: 10px; }
   .admin-collapsed .sidebar-caption, .admin-collapsed .sidebar-label { display: none; }
@@ -741,11 +741,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; padd
 }
 @media (max-width: 760px) {
   .shell, .directory { width: calc(100% - 28px); }
-  .admin-layout { display: block; }
-  .sidebar { display: none; position: fixed; z-index: 12; inset: 0 auto 0 0; width: min(82vw, 250px); overflow-y: auto; }
-  .sidebar-open, .mobile-toggle { display: flex; }
-  .desktop-toggle { display: none; }
-  .mobile-overlay { display: block; position: fixed; inset: 0; z-index: 11; background: #112a20a0; }
   .product-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .header-grid { grid-template-columns: minmax(0, 1fr) auto; }
   .search-box { grid-column: 1 / -1; grid-row: 2; }

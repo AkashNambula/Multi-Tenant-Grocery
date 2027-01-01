@@ -20,13 +20,17 @@ export function Badge({ children, tone = 'green' }: { children: ReactNode; tone?
   const t = useTranslation()
   return <span className={'badge badge-' + tone}>{typeof children === 'string' ? t(children) : children}</span>
 }
-export function Dialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+export function Dialog({ title, children, close, restoreFocus = false }: { title: string; children: ReactNode; close: () => void; restoreFocus?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useId()
   const t = useTranslation()
   useEffect(() => { dialog.current?.showModal() }, [])
-  return <dialog ref={dialog} aria-labelledby={heading} onCancel={event => { event.preventDefault(); close() }} onClick={event => { if (event.target === event.currentTarget) close() }}>
-    <div className="dialog-inner"><div className="page-head"><h2 id={heading}>{t(title)}</h2><button type="button" className="icon-btn" aria-label={t('Close dialog')} onClick={close}><X size={18}/></button></div>{children}</div>
+  const dismiss = () => {
+    if (restoreFocus) dialog.current?.close()
+    close()
+  }
+  return <dialog ref={dialog} aria-labelledby={heading} onCancel={event => { event.preventDefault(); dismiss() }} onClick={event => { if (event.target === event.currentTarget) dismiss() }}>
+    <div className="dialog-inner"><div className="page-head"><h2 id={heading}>{t(title)}</h2><button type="button" className="icon-btn" aria-label={t('Close dialog')} onClick={dismiss}><X size={18}/></button></div>{children}</div>
   </dialog>
 }
 export function Toast() {

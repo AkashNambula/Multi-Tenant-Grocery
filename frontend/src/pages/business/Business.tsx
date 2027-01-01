@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Boxes, ClipboardList, FileText, Heart, LayoutDashboard, Link2, Mail, PackageCheck, ShoppingBag, ShoppingBasket, Store } from 'lucide-react'
+import { ArrowRight, Boxes, ClipboardList, FileText, Heart, LayoutDashboard, Link2, Mail, Menu, PackageCheck, ShoppingBag, ShoppingBasket, Store, X } from 'lucide-react'
 import { z } from 'zod'
 import { Badge, Problem } from '../../components/common/ui'
 import { DataForm } from '../../components/forms/Fields'
@@ -68,6 +68,8 @@ export function Landing() {
   const site = useTenantSite()
   const contact = usePublicData<{ email: string }>('/business')
   const preview = usePublicData<Dashboard>('/demo/dashboard')
+  const [showNavigation, setShowNavigation] = useState(false)
+  const navigationToggle = useRef<HTMLButtonElement>(null)
   const supportEmail = contact.data?.email && !contact.data.email.endsWith('.test') ? contact.data.email : undefined
   useEffect(() => {
     const target = document.getElementById(window.location.hash.slice(1))
@@ -76,10 +78,20 @@ export function Landing() {
     return () => window.cancelAnimationFrame(frame)
   }, [])
   return <main className="business-site" id="home">
-    <header className="business-header"><div className="shell">
-      <a className="wordmark" href="#home"><span className="mark"><ShoppingBasket size={20}/></span>OneVisit</a>
-      <nav aria-label="Business navigation">{sections.map(([id, label]) => <a key={id} href={'#' + id}>{label}</a>)}</nav>
-      <a className="btn primary" href="#request-store">Request a Store</a>
+    <header className="business-header" onKeyDown={event => {
+      if (event.key === 'Escape' && showNavigation) {
+        setShowNavigation(false)
+        navigationToggle.current?.focus()
+      }
+    }}><div className="shell">
+      <a className="wordmark" href="#home" onClick={() => setShowNavigation(false)}><span className="mark"><ShoppingBasket size={20}/></span>OneVisit</a>
+      <button ref={navigationToggle} type="button" className="icon-btn business-menu-toggle" aria-controls="business-navigation"
+        aria-expanded={showNavigation} aria-label={showNavigation ? 'Close navigation' : 'Open navigation'}
+        onClick={() => setShowNavigation(!showNavigation)}>{showNavigation ? <X size={22}/> : <Menu size={22}/>}</button>
+      <nav id="business-navigation" className={showNavigation ? 'business-menu-open' : undefined} aria-label="Business navigation">
+        {sections.map(([id, label]) => <a key={id} href={'#' + id} onClick={() => setShowNavigation(false)}>{label}</a>)}
+      </nav>
+      <a className="btn primary" href="#request-store" onClick={() => setShowNavigation(false)}>Request a Store</a>
     </div></header>
     <section className="business-hero">
       <div className="shell business-hero-grid">

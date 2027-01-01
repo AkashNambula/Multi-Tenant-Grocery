@@ -73,7 +73,7 @@ export function OrdersTable({ orders, link, showCustomer = true, editStatus = fa
 }) {
   const t = useTranslation()
   const locale = useLanguage() === 'te' ? 'te-IN' : 'en-IN'
-  return <Table rows={orders} getKey={order => order.id} empty={t("No orders yet")} columns={[
+  return <Table mobileCards rows={orders} getKey={order => order.id} empty={t("No orders yet")} columns={[
     { title: 'Order', cell: order => <Link className="text-link" to={link(order)}>{order.id}</Link> },
     ...(showCustomer ? [{ title: 'Customer', cell: (order: Order) => order.name }] : []),
     { title: 'Date', cell: order => dateLabel(order.date, locale) }, { title: 'Total', cell: order => money(order.total) },
@@ -93,8 +93,9 @@ export function OrderSummary({ order, customer = false }: { order: Order; custom
     <section className="panel customer-order-delivery"><h2>{t(customer ? "Delivery address" : "Delivery & payment")}</h2><p><strong>{order.name}</strong><br/>{order.mobile}</p><p>{addressLabel(order.address)}</p>
       {order.instructions && <p>{t('Delivery instructions')} · {order.instructions}</p>}{order.notes && <p>{t('Order notes')} · {order.notes}</p>}
       <div className={customer ? "customer-order-payment" : undefined}>{customer && <h3>{t("Payment")}</h3>}<p>{t(order.payment)} · {t(paymentStatus(order))}</p>{!customer && <><p className="muted">{t('Placed {date}', { date: dateLabel(order.date, locale) })}</p><OrderStatusBadge order={order}/></>}</div>
-      {order.history && order.history.length > 1 && <ol className="list-lines" aria-label={t('Order tracking')}>
-        {order.history.map((entry, index) => <li className="between" key={entry.date + index}>
+      {order.history && order.history.length > 1 && <ol className="list-lines order-tracking" aria-label={t('Order tracking')}>
+        {order.history.map((entry, index, history) => <li className="between" key={entry.date + index}
+          aria-current={index === history.length - 1 ? 'step' : undefined}>
           <span>{t(entry.status)}</span><small>{dateLabel(entry.date, locale)}</small>
         </li>)}
       </ol>}

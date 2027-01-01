@@ -3,7 +3,7 @@ import { useCatalogText, useLanguage, useTranslation } from '../../components/co
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ArrowUpRight, Boxes, CircleCheck, ClipboardList, Package, Store, TriangleAlert, Wallet } from 'lucide-react'
+import { ArrowUpRight, Boxes, CircleCheck, ClipboardList, Package, Plus, Store, TriangleAlert, Wallet } from 'lucide-react'
 import { Badge, Dialog, Empty, PageHead, Pager, Problem } from '../../components/common/ui'
 import { OrderStatusBadge, OrdersTable } from '../../components/common/Orders'
 import { Table } from '../../components/tables/Table'
@@ -14,6 +14,7 @@ import { addressLabel, availableVariants, packLabel, packStockStatus, stockStatu
 import { groceryApi } from '../../services/groceryApi'
 import { errorMessage } from '../../services/workspace'
 import { hasShopAccess, type ShopModule } from '../../constants/shopAccess'
+import { MobileDashboard, useMobileLayout } from '../../components/common/MobileApp'
 
 function useShopScope() {
   const db = useDb()
@@ -29,6 +30,7 @@ export function Overview() {
   const t = useTranslation()
   const { name } = useCatalogText()
   const { tenant, products, orders } = useShopScope()
+  const mobile = useMobileLayout()
   const takingOrders = useTakingOrders(tenant)
   const canView = (module: ShopModule) => hasShopAccess(tenant, module)
   const open = orders.filter(order => !['Delivered', 'Cancelled', 'Delivery failed'].includes(order.status))
@@ -48,6 +50,23 @@ export function Overview() {
       { label: 'Out-of-stock packs', value: out.length, Icon: Boxes },
     ] : []),
   ]
+  if (mobile) return <MobileDashboard subtitle={name(tenant)} status={<Badge tone={takingOrders ? 'green' : 'amber'}>{takingOrders ? 'Accepting orders' : 'Orders paused'}</Badge>}
+    stats={[
+      ...(canView('orders') ? [{ label: 'Orders', value: orders.length }] : []),
+      ...(canView('orders') && canView('reports') ? [{ label: 'Revenue', value: money(orders.filter(order => order.status === 'Delivered').reduce((total, order) => total + order.total, 0)) }] : []),
+      ...(canView('inventory') ? [{ label: 'Low-stock packs', value: low.length }] : []),
+      ...(canView('products') ? [{ label: 'Products', value: products.length }] : []),
+    ]}
+    actions={canView('products') || canView('orders') || canView('inventory') ? <>
+      {canView('products') && <Link className="btn primary" to={shopBase + '/products/create'}><Plus size={17}/>{t('Add product')}</Link>}
+      {canView('orders') ? <Link className="btn secondary" to={shopBase + '/orders'}>{t('View orders')}</Link>
+        : canView('inventory') && <Link className="btn secondary" to={shopBase + '/inventory'}>{t('View inventory')}</Link>}
+    </> : undefined}
+    listTitle={t(canView('orders') ? 'Recent orders' : 'Stock alerts')}
+    rows={canView('orders') ? orders.slice(0, 4).map(order => ({ id: order.id, title: order.id, detail: t(currentOrderStatus(order.status)) + ' · ' + money(order.total), to: shopBase + '/orders/' + order.id }))
+      : canView('inventory') ? [...out, ...low].slice(0, 4).map(({ product, pack, status }) =>
+        ({ id: pack.id, title: name(product), detail: t(status), to: shopBase + '/inventory' })) : undefined}
+    empty={t(canView('orders') ? 'No orders yet' : 'No stock alerts')}/>
   return <><PageHead title={t("Dashboard")}/>
     <section className="workspace-banner"><div><p>{t("Store operations")}</p><h2>{name(tenant)}</h2></div>
       <span className="workspace-indicator" data-open={takingOrders}><Store size={17} aria-hidden="true"/>{t(takingOrders ? "Accepting orders" : "Orders paused")}</span>
@@ -180,7 +199,7 @@ export function AdminCustomers() {
   const current = Math.min(page, Math.max(1, Math.ceil(rows.length / 12)))
   return <><PageHead title={t("Customers")} detail={showOrders ? t("Review customer accounts and order history.") : t("Review customer accounts.")}/><section className="panel"><div className="toolbar"><input aria-label={t("Search customers")} placeholder={t('Search customer name, email or mobile…')} value={query} onChange={event => { setQuery(event.target.value); setPage(1) }}/>
     {showOrders && <select aria-label={t("Customer orders")} value={filter} onChange={event => { setFilter(event.target.value); setPage(1) }}><option value="">{t("All customers")}</option><option value="with">{t("With orders")}</option><option value="without">{t("Without orders")}</option></select>}</div>
-    <Table rows={rows.slice((current - 1) * 12, current * 12)} getKey={item => item.id} columns={[
+    <Table mobileCards rows={rows.slice((current - 1) * 12, current * 12)} getKey={item => item.id} columns={[
       { title: 'Name', cell: item => <button className="link-btn" onClick={() => setSelected(item)}>{item.name}</button> }, { title: 'Mobile', cell: item => item.mobile }, { title: 'Email', cell: item => item.email || '—' },
       ...(showOrders ? [{ title: 'Orders', cell: (item: Customer) => customerOrders(item).length }] : []),
     ]}/><Pager page={current} size={12} count={rows.length} setPage={setPage}/></section>

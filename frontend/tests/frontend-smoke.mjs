@@ -94,12 +94,80 @@ async function accountLogin(store) {
   await fill({ 'Email or mobile number': 'asha@example.test', Password: password })
   await click('Sign in')
 }
-async function noOverflow(width, routes) {
-  await page.setViewportSize({ width, height: 850 })
-  for (const [path, title] of routes) {
-    await visit(path, title)
-    const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
-    assert(fits, 'Horizontal overflow at ' + width + 'px on ' + path)
+async function verifyViewportLayouts(widths, routes) {
+  for (const [path, title, mobileTitle] of routes) {
+    const response = await page.goto(path)
+    assert(response?.ok(), 'Navigation failed on ' + path)
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 850 })
+      await heading(width < 800 && mobileTitle ? mobileTitle : title).waitFor({ timeout: 30000 })
+      const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
+      assert(fits, 'Horizontal overflow at ' + width + 'px on ' + path)
+    }
+  }
+}
+
+async function verifyMobileNavigation() {
+  const mobile = await browser.newContext({ baseURL, isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } })
+  try {
+    const tab = await mobile.newPage()
+    await tab.clock.setFixedTime(openTime)
+    const nav = tab.getByRole('navigation', { name: 'Store navigation' })
+    const active = nav.locator('[aria-current=page]')
+    await tab.goto('/')
+    const menu = tab.getByRole('button', { name: 'Open navigation', exact: true })
+    await menu.tap()
+    await tab.getByRole('navigation', { name: 'Business navigation' }).getByRole('link', { name: 'Live Demo' }).tap()
+    await tab.waitForURL('**/#live-demo')
+    await menu.waitFor()
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false')
+
+    await tab.goto(lakshmi)
+    await nav.waitFor()
+    assert.equal(await nav.getByRole('link').count(), 4)
+    assert.equal(await active.textContent(), 'Home')
+    await nav.getByRole('link', { name: 'Categories' }).tap()
+    await tab.getByRole('heading', { level: 1, name: 'Shop by category' }).waitFor()
+    assert.equal(await active.textContent(), 'Categories')
+    await tab.getByRole('link', { name: 'Offers', exact: true }).tap()
+    await tab.getByRole('heading', { name: 'Special offers' }).waitFor()
+    await tab.getByRole('searchbox', { name: 'Search store products' }).fill('Basmati')
+    assert.equal(await nav.isVisible(), false)
+    await tab.getByRole('search').getByRole('button', { name: 'Search', exact: true }).tap()
+    await tab.getByRole('heading', { name: 'Search results' }).waitFor()
+    assert.equal(await tab.locator('.product-grid').first().evaluate(grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length), 2)
+
+    const account = nav.getByRole('button', { name: 'Account' })
+    await account.tap()
+    const accountSheet = tab.getByRole('dialog', { name: 'Account' })
+    assert.equal(await nav.isVisible(), false)
+    await accountSheet.getByRole('link', { name: 'Orders', exact: true }).tap()
+    await tab.getByRole('heading', { name: 'Welcome back' }).waitFor()
+    assert.equal(await nav.isVisible(), false)
+    await tab.getByRole('link', { name: 'Back to store' }).tap()
+    await account.tap()
+    await accountSheet.getByRole('link', { name: 'Sign in', exact: true }).tap()
+    await tab.getByRole('link', { name: 'New customer? Create an account' }).tap()
+    await tab.getByRole('heading', { name: 'Create an account' }).waitFor()
+
+    await tab.goto('/store/demo')
+    await nav.getByRole('button', { name: 'Wishlist' }).waitFor()
+    await tab.locator('.demo-product-grid').first().getByRole('button', { name: /^Add .* to cart/ }).first().tap()
+    await nav.getByRole('button', { name: 'Cart, 1 item', exact: true }).tap()
+    const demoCart = tab.getByRole('dialog', { name: 'Demo cart' })
+    await demoCart.getByText('Review demo checkout').waitFor()
+    assert.equal(await nav.isVisible(), false)
+    await demoCart.getByRole('button', { name: 'Close dialog' }).tap()
+    await tab.goto('/store/demo/admin')
+    await tab.getByRole('heading', { level: 1, name: 'Dashboard' }).waitFor()
+    const adminTabs = tab.getByRole('navigation', { name: 'Administration navigation' })
+    await adminTabs.getByRole('link', { name: 'Inventory' }).tap()
+    await tab.getByRole('heading', { level: 1, name: 'Inventory' }).waitFor()
+    await adminTabs.getByRole('button', { name: 'More' }).tap()
+    await tab.getByRole('dialog', { name: 'More' }).getByRole('link', { name: 'Categories' }).tap()
+    await tab.getByRole('heading', { level: 1, name: 'Categories' }).waitFor()
+  } finally {
+    await mobile.close()
   }
 }
 
@@ -1105,6 +1173,13 @@ try {
   await click('Expand sidebar')
 
   await page.setViewportSize({ width: 360, height: 850 })
+  const shopMenu = page.getByRole('button', { name: 'More', exact: true })
+  const shopDrawer = page.getByRole('dialog', { name: 'More' })
+  await shopMenu.click()
+  await shopDrawer.getByRole('link', { name: 'Store settings', exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await shopDrawer.waitFor({ state: 'hidden' })
+  assert.equal(await shopMenu.evaluate(button => button === document.activeElement), true)
   for (const [path, title, action] of [['products', 'Products', 'Edit'], ['inventory', 'Inventory', 'Update stock']]) {
     await visit('/shop-admin/' + path, title)
     const target = page.locator('.table-mobile-cards').first().getByText(action, { exact: true }).first()
@@ -1112,14 +1187,17 @@ try {
     const box = await target.boundingBox()
     assert(box && box.x >= 0 && box.x + box.width <= 360, action + ' must be reachable on mobile')
   }
-  for (const width of [360, 768, 1440]) {
-    await noOverflow(width, [
-      ['/', 'Take your grocery store online.'], [lakshmi, 'Everyday groceries, close to home.'],
-      [lakshmi + '/products', 'All groceries'], [lakshmi + '/product/lakshmi-grains-0', 'Basmati Rice'],
-      [lakshmi + '/order-success/' + orderId, 'Order placed'], ['/shop-admin/products', 'Products'],
-      ['/shop-admin/dashboard', 'Dashboard'], ['/super-admin/stores/create', 'Create store'],
-    ])
-  }
+  await verifyMobileNavigation()
+  await verifyViewportLayouts([320, 360, 390, 430, 480, 768, 1024, 1440, 1920], [
+      ['/', 'Take your grocery store online.'], [lakshmi, 'Everyday groceries, close to home.', 'Fresh groceries'],
+      [lakshmi + '/categories', 'Shop by category'], [lakshmi + '/products', 'All groceries'],
+      [lakshmi + '/product/lakshmi-grains-0', 'Basmati Rice'], [lakshmi + '/wishlist', 'Wishlist'],
+      [lakshmi + '/cart', 'Shopping cart'], [lakshmi + '/my-orders', 'My orders'], [lakshmi + '/profile', 'My profile'],
+      [lakshmi + '/addresses', 'Saved addresses'], [lakshmi + '/order-success/' + orderId, 'Order placed'],
+      ['/shop-admin/products', 'Products'], ['/shop-admin/dashboard', 'Dashboard'], ['/shop-admin/orders', 'Orders'],
+      ['/shop-admin/inventory', 'Inventory'], ['/shop-admin/reports', 'Reports'], ['/super-admin/stores/create', 'Create store'],
+      ['/super-admin/dashboard', 'Dashboard'], ['/super-admin/store-requests', 'Store requests'], ['/super-admin/reports', 'Reports'],
+  ])
   assert.deepEqual(errors, [], 'Unexpected browser errors')
   console.log('Passed Super Admin restrictions, Shop Admin customer and order isolation, store lifecycle, catalog and images, delivery areas, cart and checkout, WhatsApp copy, cancellation and stock restoration, viewport checks, and browser error checks.')
 } catch (error) {

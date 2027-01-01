@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './App'
 import { store } from './store'
 import './assets/styles.css'
+import './assets/mobile.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode><Provider store={store}><BrowserRouter><App/></BrowserRouter></Provider></StrictMode>,

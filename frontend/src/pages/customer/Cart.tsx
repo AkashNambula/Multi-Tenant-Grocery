@@ -37,7 +37,7 @@ function Totals({ totals, coupon, children, pendingDelivery = false }: { totals:
   const t = useTranslation()
   const { name } = useCatalogText()
   const amount = pendingDelivery ? totals.subtotal - totals.discount : totals.total
-  return <aside className="panel checkout-summary"><h2>{t("Order summary")}</h2>
+  return <aside id="order-summary" tabIndex={-1} className="panel checkout-summary"><h2>{t("Order summary")}</h2>
     <div className="list-lines">{totals.items.map(item => <div className="between" key={lineKey(item)}><span>{name(item)} <small>{item.weightGrams === undefined ? '× ' + item.quantity : t(item.pack)}</small></span><span>{money(item.price * item.quantity)}</span></div>)}</div>
     <div className="total-lines"><div className="between"><span>{t("MRP subtotal")}</span><span>{money(totals.subtotal)}</span></div>
       <div className="between"><span>{t("Discount")}</span><span>−{money(totals.discount)}</span></div><div className="between"><span>{t("Delivery")}</span><span>{pendingDelivery ? t("Calculated at checkout") : totals.delivery ? money(totals.delivery) : t("Free")}</span></div>
@@ -78,7 +78,7 @@ export function Cart() {
       const weighted = line.weightGrams !== undefined
       const packs = found ? availableVariants(found.product) : []
       return <div className="cart-line" key={lineKey(line)}>
-        <div><strong>{found ? <Link className="text-link" to={base + '/product/' + line.productId}
+        <div className="cart-line-info"><strong>{found ? <Link className="text-link" to={base + '/product/' + line.productId}
           state={{ productFrom: pathname + search + hash }}>{name(found.product)}</Link> : t("Unavailable item")}</strong>
         {weighted && <p className="muted">{t(weightLabel(line.weightGrams!))}</p>}
         {found && !weighted && <>{packs.length > 1 || (found.variant.archived && packs.length > 0) ? <select aria-label={t('Pack for {name}', { name: name(found.product) })} value={line.variantId} onChange={event => {
@@ -89,7 +89,7 @@ export function Cart() {
           <p className="muted">{t(packLabel(found.variant))} · {money(found.variant.price)}</p>}
         <p className="muted">{t('{count} available', { count: Math.floor(customerStock(found.variant)) })}</p></>}
         {error && <Problem>{error}</Problem>}</div>
-        <div className="row">{!weighted && <div className="stepper"><button aria-label={t("Decrease quantity")} disabled={!found || !customerStock(found.variant) || line.quantity <= found.product.min} onClick={() => edit(line, { ...line, quantity: Math.min(line.quantity - 1, Math.floor(customerStock(found!.variant)), found!.product.max) })}><Minus size={15}/></button>
+        <div className="row cart-line-actions">{!weighted && <div className="stepper"><button aria-label={t("Decrease quantity")} disabled={!found || !customerStock(found.variant) || line.quantity <= found.product.min} onClick={() => edit(line, { ...line, quantity: Math.min(line.quantity - 1, Math.floor(customerStock(found!.variant)), found!.product.max) })}><Minus size={15}/></button>
           <span>{line.quantity}</span><button aria-label={t("Increase quantity")} disabled={!found || !!validateLine(db, tenant.id, { ...line, quantity: line.quantity + 1 }, cart)} onClick={() => edit(line, { ...line, quantity: line.quantity + 1 })}><Plus size={15}/></button></div>}
           <button className="icon-btn danger-text" aria-label={t("Remove item")} onClick={() => edit(line)}><Trash2 size={17}/></button></div>
       </div>
@@ -163,7 +163,11 @@ export function Checkout() {
   const coupon = appliedCode ? quote?.coupon ?? undefined : undefined
   const appliedError = appliedCode ? quoteProblem : ''
   const whatsappField: FieldSpec = { name: 'sendWhatsApp', label: 'Send order via WhatsApp too', type: 'checkbox', wide: true }
-  return <><PageHead title={t("Checkout")} detail={name(tenant)}/><div className="order-grid">
+  return <><PageHead title={t("Checkout")} detail={name(tenant)}><button type="button" className="btn secondary checkout-summary-link" onClick={() => {
+    const summary = document.getElementById('order-summary')
+    summary?.focus({ preventScroll: true })
+    summary?.scrollIntoView({ block: 'start' })
+  }}>{t('Order summary')}</button></PageHead><div className="order-grid checkout-grid">
     <section className="panel"><h2>{t("Delivery details")}</h2>
       {addresses.length > 0 && <label className="field saved-picker"><span>{t("Saved address")}</span><select value={addressId} onChange={event => { setAddressId(event.target.value); setLocationEdits(undefined) }}><option value="">{t("Enter an address")}</option>{addresses.map(item => <option key={item.id} value={item.id}>{addressLabel(item)}</option>)}</select></label>}
       {checkoutProblem ? <><Problem>{checkoutProblem}</Problem><Link className="btn secondary" to={base + '/cart'}>{t("Return to cart")}</Link></> :

@@ -54,7 +54,7 @@ export function StoreRequests() {
       : !result ? <p role="status" className="loading">Loading store requests…</p>
       : !result.items.length ? <Empty title={'No ' + status + ' requests'}/>
       : <section className="panel">
-        <Table rows={result.items} getKey={row => row.id} empty="No store requests" columns={[
+        <Table mobileCards rows={result.items} getKey={row => row.id} empty="No store requests" columns={[
           { title: 'Store', cell: row => <strong>{row.storeName}</strong> },
           { title: 'Owner', cell: row => row.owner },
           { title: 'Location', cell: row => row.location },

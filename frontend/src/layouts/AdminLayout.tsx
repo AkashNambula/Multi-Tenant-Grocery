@@ -1,6 +1,6 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { NavLink, Navigate, Outlet, Link, useLocation } from 'react-router-dom'
-import { BarChart3, Boxes, ClipboardList, Image, LayoutDashboard, LogOut, Menu, Package, Palette, PanelLeft, Settings, ShoppingBasket, Store, Tags, Users, X, TicketPercent } from 'lucide-react'
+import { BarChart3, Boxes, ClipboardList, Ellipsis, Image, LayoutDashboard, LogOut, Package, Palette, PanelLeft, Settings, ShoppingBasket, Store, Tags, UserRound, Users, TicketPercent, type LucideIcon } from 'lucide-react'
 import { toast, useDb, useSession } from '../hooks/useApp'
 import { shopAdminTenant, signOut } from '../services/groceryApi'
 import { hasShopAccess, shopAdminHome, shopModules } from '../constants/shopAccess'
@@ -9,7 +9,8 @@ import { StoreBrand } from '../components/common/StoreBrand'
 import { useTenantSite } from '../context/TenantSite'
 import { businessHref, joinRoute, tenantHref } from '../services/tenantUrls'
 import { BackButton } from '../components/common/BackButton'
-import { PageHead } from '../components/common/ui'
+import { Dialog, PageHead } from '../components/common/ui'
+import { MobileTabs, useMobileLayout } from '../components/common/MobileApp'
 import { storeThemeStyle } from '../constants/storeThemes'
 
 const superItems = [
@@ -20,6 +21,12 @@ const shopIcons = {
   dashboard: LayoutDashboard, products: Package, categories: Tags, inventory: Boxes, orders: ClipboardList,
   customers: Users, coupons: TicketPercent, banners: Image, reports: BarChart3, settings: Settings,
 } as const
+const primaryModules = {
+  'shop-admin': ['dashboard', 'products', 'orders', 'inventory'],
+  'super-admin': ['dashboard', 'stores', 'store-requests', 'shop-admins'],
+}
+
+type AdminItem = { key: string; label: string; to: string; icon: LucideIcon; end?: boolean }
 
 export function AdminLayout({ role }: { role: 'super-admin' | 'shop-admin' }) {
   const t = useTranslation()
@@ -46,45 +53,68 @@ export function AdminLayout({ role }: { role: 'super-admin' | 'shop-admin' }) {
   const home = tenant ? shopAdminHome(tenant, base) : joinRoute(base, 'dashboard')
   const segments = pathname.slice(base.length).split('/').filter(Boolean)
   const backTo = segments.length > 1 ? joinRoute(base, segments.slice(0, -1).join('/')) : home
-  return <AdminFrame themed={legacyTheme} style={legacyTheme ? storeThemeStyle(tenant.theme) : undefined}
+  const roleName = role === 'super-admin' ? 'Super Admin' : t('Shop Admin')
+  const storefront = tenant ? tenantHref(site, tenant) : businessHref(site)
+  const storefrontLabel = tenant ? t('View storefront') : 'OneVisit home'
+  return <AdminFrame role={role} title={roleName} themed={legacyTheme} style={legacyTheme ? storeThemeStyle(tenant.theme) : undefined}
     caption={role === 'super-admin' ? 'Platform administration' : t('Shop Admin')}
     brand={<Link to={home} className="wordmark" aria-label={tenant ? name(tenant) : t("DailyBasket administration")}>
       {tenant ? <StoreBrand tenant={tenant} nameClassName="sidebar-label"/> : <><span className="mark"><ShoppingBasket size={20}/></span><span className="sidebar-label">{db.superSettings.name}</span></>}
     </Link>}
-    navigation={close => navigation.map(([path, label, Icon]) =>
-      <NavLink aria-label={t(label)} title={t(label)} onClick={close} key={path} to={joinRoute(base, path)}><Icon size={18}/><span className="sidebar-label">{t(label)}</span></NavLink>)}
+    items={navigation.map(([path, label, icon]) => ({ key: path, label: t(label), to: joinRoute(base, path), icon }))}
     footer={<button className="sidebar-logout" aria-label={t("Sign out")} onClick={async () => {
       signOutDestination.current = login
       const error = await signOut({ role, slug: tenant?.slug })
       if (error) { toast(error, 'error'); return }
       toast('Signed out')
     }}><LogOut size={18}/><span className="sidebar-label">{t("Sign out")}</span></button>}
-    toolbar={<><span>{role === 'super-admin' ? 'Super Admin' : t("Shop Admin")}</span>
-      <Link className="btn secondary" to={tenant ? tenantHref(site, tenant) : businessHref(site)}>{tenant ? t("View storefront") : 'OneVisit home'}</Link>
+    mobileExtras={<><Link to={storefront}><Store size={18}/>{storefrontLabel}</Link>
+      {role === 'shop-admin' && <div className="mobile-sheet-secondary"><LanguageSwitch/></div>}</>}
+    toolbar={<><span>{roleName}</span><Link className="btn secondary" to={storefront}>{storefrontLabel}</Link>
       {role === 'shop-admin' && <LanguageSwitch/>}</>}>
     {pathname !== home && pathname !== joinRoute(base) && <BackButton to={backTo} history/>}
     <Outlet context={tenant}/>
   </AdminFrame>
 }
 
-export function AdminFrame({ caption, brand, navigation, toolbar, footer, themed, style, children }: {
-  caption: string; brand: ReactNode; navigation: (close: () => void) => ReactNode
-  toolbar: ReactNode; footer?: ReactNode; themed?: boolean; style?: CSSProperties; children: ReactNode
+export function AdminFrame({ role, title, demo, caption, brand, items, onNavigate, toolbar, mobileExtras, footer, themed, style, children }: {
+  role: keyof typeof primaryModules; title: string; demo?: boolean; caption: string; brand: ReactNode
+  items: AdminItem[]; onNavigate?: () => void; toolbar: ReactNode; mobileExtras?: ReactNode
+  footer?: ReactNode; themed?: boolean; style?: CSSProperties; children: ReactNode
 }) {
   const t = useTranslation()
   const [open, setOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
-  return <div className={'admin-layout' + (collapsed ? ' admin-collapsed' : '') + (themed ? ' tenant-theme' : '')} style={style}>
-    <aside id="admin-sidebar" className={'sidebar ' + (open ? 'sidebar-open' : '')}>
+  const { pathname } = useLocation()
+  const mobile = useMobileLayout()
+  useEffect(() => { setOpen(false) }, [pathname, mobile])
+  const selectItem = () => { setOpen(false); onNavigate?.() }
+  const isCurrent = ({ to, end }: AdminItem) => pathname === to || (!end && pathname.startsWith(to + '/'))
+  const primary = primaryModules[role].flatMap(key => items.filter(item => item.key === key))
+  const secondary = items.filter(item => !primary.includes(item))
+  const renderLink = ({ key, label, to, icon: Icon, end }: AdminItem) =>
+    <NavLink key={key} aria-label={label} title={label} onClick={selectItem} to={to} end={end}><Icon size={18} aria-hidden="true"/><span className="sidebar-label">{label}</span></NavLink>
+  return <div className={'admin-layout' + (mobile ? ' mobile-app' : '') + (collapsed ? ' admin-collapsed' : '') + (themed ? ' tenant-theme' : '')} style={style}>
+    {!mobile && <aside id="admin-sidebar" className="sidebar">
       {brand}<p className="sidebar-caption">{caption}</p>
-      <nav aria-label={t("Administration")}>{navigation(() => setOpen(false))}</nav>
+      <nav aria-label={t("Administration")}>{items.map(renderLink)}</nav>
       {footer}
-    </aside>
-    {open && <button className="mobile-overlay" aria-label={t("Close navigation")} onClick={() => setOpen(false)}/>}
-    <div className="admin-body"><header className="admin-top">
-      <button className="icon-btn mobile-toggle" aria-controls="admin-sidebar" aria-expanded={open} aria-label={open ? t("Close navigation") : t("Open navigation")} onClick={() => setOpen(!open)}>{open ? <X/> : <Menu/>}</button>
+    </aside>}
+    <div className="admin-body">{mobile ? <header className="mobile-app-header"><strong>{title}</strong>{demo && <span className="mobile-demo-chip">Demo</span>}
+      <button type="button" className="mobile-header-action" aria-label={t('Open administration menu')} aria-haspopup="dialog" onClick={() => setOpen(true)}><UserRound size={21} aria-hidden="true"/></button>
+    </header> : <header className="admin-top">
       <button className="icon-btn desktop-toggle" aria-controls="admin-sidebar" aria-expanded={!collapsed} aria-label={collapsed ? t("Expand sidebar") : t("Collapse sidebar")} onClick={() => setCollapsed(!collapsed)}><PanelLeft size={19}/></button>
       {toolbar}
-    </header><main className="admin-main">{children}</main></div>
+    </header>}<main className="admin-main">{children}</main></div>
+    {mobile && <MobileTabs label={t('Administration navigation')} tabs={[
+      ...primary.map(item => ({ ...item, active: isCurrent(item), activate: selectItem })),
+      { label: t('More'), icon: Ellipsis, active: open || secondary.some(isCurrent), activate: () => setOpen(true) },
+    ]}/>}
+    {mobile && open && <Dialog title={t('More')} close={() => setOpen(false)} restoreFocus>
+      <nav className="mobile-sheet-links" aria-label={t('More administration modules')}>
+        {secondary.map(renderLink)}
+      </nav>
+      <div className="mobile-sheet-links mobile-sheet-extras">{mobileExtras}{footer}</div>
+    </Dialog>}
   </div>
 }

@@ -25,7 +25,7 @@ export function Categories() {
   const [problem, setProblem] = useState('')
   return <><PageHead title={t("Categories")} detail={t("Manage storefront categories and display order.")}>
     <button className="btn primary" onClick={() => { setImage(''); setEditor('new') }}>{t("Add category")}</button>
-  </PageHead><section className="panel"><Table rows={rows} getKey={item => item.id} columns={[
+  </PageHead><section className="panel"><Table mobileCards rows={rows} getKey={item => item.id} columns={[
     { title: 'Category', cell: item => <div className="row">{item.image && <StoredImage className="category-thumb" reference={item.image} alt=""/>}{name(item)}</div> },
     { title: 'Order', cell: item => item.sort }, { title: 'Status', cell: item => <Badge tone={item.active ? 'green' : 'gray'}>{item.archived ? t("Archived") : item.active ? t("Enabled") : t("Disabled")}</Badge> },
     { title: 'Actions', cell: item => !item.archived && <div className="row"><button className="link-btn" onClick={() => { setImage(item.image ?? ''); setEditor(item) }}>{t("Edit")}</button>
